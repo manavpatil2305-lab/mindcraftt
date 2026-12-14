@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import HypnoOrb from './components/HypnoOrb';
+import TherapistChat from './components/TherapistChat';
 import { db } from './lib/firebase';
 import {
   collection,
@@ -35,6 +37,8 @@ import {
   Rocket,
   Radio,
   Search,
+  Quote,
+  Sparkles,
 } from 'lucide-react';
 
 const FALLBACK_BATCHES = [
@@ -168,6 +172,7 @@ export default function HomePage() {
   const [enrolledList, setEnrolledList] = useState([]);
   const [lookupPhone, setLookupPhone] = useState('');
   const [lookupLoading, setLookupLoading] = useState(false);
+  const [uncleImgSrc, setUncleImgSrc] = useState('/uncle.jpg');
 
   useEffect(() => {
     const q = query(collection(db, 'batches'), orderBy('createdAt', 'desc'));
@@ -312,7 +317,7 @@ export default function HomePage() {
         <div className="absolute bottom-1/4 left-1/3 w-[480px] h-[480px] rounded-full bg-amber-500/10 blur-[140px]" />
       </div>
 
-      {/* Navbar with Logo */}
+      {/* Navbar */}
       <nav className="sticky top-0 z-40 backdrop-blur-xl bg-[#060814]/80 border-b border-white/10">
         <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between">
           <a href="#" className="flex items-center gap-3 group">
@@ -340,8 +345,8 @@ export default function HomePage() {
             <a href="#private" className="hover:text-purple-300 transition">
               1-on-1 Sessions
             </a>
-            <a href="#practitioner" className="hover:text-amber-300 transition">
-              Practitioner
+            <a href="#story" className="hover:text-amber-300 transition">
+              Our Story
             </a>
             <a href="#faq" className="hover:text-cyan-300 transition">
               FAQ
@@ -634,43 +639,77 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Meet Your Practitioner Section */}
-      <section id="practitioner" className="relative z-10 max-w-6xl mx-auto px-5 pb-20">
-        <div className="rounded-3xl bg-gradient-to-r from-cyan-950/25 via-[#0b0f22] to-purple-950/25 border border-white/10 p-8 md:p-10 grid md:grid-cols-3 gap-8 items-center">
-          <div className="flex flex-col items-center text-center md:border-r md:border-white/10 md:pr-8">
-            <div className="w-28 h-28 rounded-2xl p-1 bg-gradient-to-tr from-cyan-400 via-purple-500 to-amber-400 shadow-lg shadow-purple-500/25 mb-4">
-              <img
-                src="/logo.png"
-                alt="Mindcraft Official Emblem"
-                className="w-full h-full object-cover rounded-xl bg-[#060814]"
-              />
-            </div>
-            <h3 className="text-xl font-bold text-white">Mindcraft Practice</h3>
-            <p className="text-xs text-amber-300 mt-1 font-medium">
-              Clinical Hypnotherapy & Subconscious Coaching
-            </p>
-          </div>
-
-          <div className="md:col-span-2 space-y-4">
-            <span className="text-xs font-bold uppercase tracking-wider text-cyan-300">
-              About Mindcraft Guidance
-            </span>
-            <h2 className="text-2xl md:text-3xl font-extrabold text-white">
-              Practical, Science-Grounded Subconscious Coaching
-            </h2>
-            <p className="text-sm md:text-base text-slate-300 leading-relaxed">
-              Every Mindcraft batch and private session begins with a clear explanation of
-              how the conscious and subconscious mind work together—removing mystery and
-              helping you build practical self-hypnosis tools you can use every day.
-            </p>
-            <div className="grid sm:grid-cols-2 gap-3 pt-2 text-xs sm:text-sm text-slate-200">
-              <div className="flex items-center gap-2">
-                <Award className="w-4 h-4 text-amber-300 shrink-0" />
-                <span>Step-by-step pre-session orientation</span>
+      {/* Founder's Story & Hypnotherapist Journey Section */}
+      <section id="story" className="relative z-10 max-w-6xl mx-auto px-5 pb-24">
+        <div className="rounded-3xl bg-gradient-to-br from-[#0d1329] via-[#0a0e20] to-[#130d26] border border-amber-400/25 p-8 md:p-12 shadow-2xl">
+          <div className="grid md:grid-cols-12 gap-8 md:gap-10 items-center">
+            {/* Portrait Column */}
+            <div className="md:col-span-5 flex flex-col items-center">
+              <div className="relative w-full max-w-[300px] aspect-[4/5] rounded-3xl p-1.5 bg-gradient-to-tr from-amber-400 via-purple-500 to-cyan-400 shadow-2xl shadow-purple-950/50">
+                <div className="w-full h-full rounded-[20px] overflow-hidden bg-[#060814] relative">
+                  <img
+                    src={uncleImgSrc}
+                    onError={() => setUncleImgSrc('/logo.png')}
+                    alt="Founder & Clinical Hypnotherapist at Mindcraft"
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#060814] via-[#060814]/80 to-transparent p-4 text-left">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300 block">
+                      Founder & Lead Practitioner
+                    </span>
+                    <h3 className="text-lg font-extrabold text-white">
+                      Mindcraft Clinical Hypnotherapy
+                    </h3>
+                  </div>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Award className="w-4 h-4 text-purple-300 shrink-0" />
-                <span>Small batch sizes for personal attention</span>
+            </div>
+
+            {/* Narrative Story Column */}
+            <div className="md:col-span-7 space-y-5">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 text-xs font-bold uppercase tracking-wider">
+                <Sparkles className="w-3.5 h-3.5" /> Our Story & Mission
+              </div>
+
+              <h2 className="text-3xl md:text-4xl font-extrabold text-white leading-tight">
+                Why Mindcraft Was Created:{' '}
+                <span className="bg-gradient-to-r from-cyan-300 to-amber-300 bg-clip-text text-transparent">
+                  Bringing Clarity to the Subconscious Mind
+                </span>
+              </h2>
+
+              <blockquote className="p-4 rounded-2xl bg-white/[0.04] border-l-4 border-amber-400 text-sm md:text-base italic text-slate-200 flex gap-3">
+                <Quote className="w-6 h-6 text-amber-300 shrink-0" />
+                <span>
+                  &ldquo;Most people fight their own thoughts on the surface without ever
+                  learning how to speak the calm language of their subconscious mind.
+                  Once you understand how your mind works, lasting change becomes
+                  natural.&rdquo;
+                </span>
+              </blockquote>
+
+              <p className="text-sm md:text-base text-slate-300 leading-relaxed">
+                Mindcraft began with a simple observation: countless people carry daily
+                stress, sleepless nights, self-doubt, and emotional fatigue simply because
+                no one ever taught them how to guide their own subconscious patterns.
+              </p>
+
+              <p className="text-sm md:text-base text-slate-300 leading-relaxed">
+                Through structured live group batches and confidential 1-on-1 clinical
+                hypnotherapy sessions, every participant is first walked through the clear
+                science of how the conscious and subconscious mind cooperate—followed by
+                guided, practical sessions designed for real-world calm and focus.
+              </p>
+
+              <div className="grid sm:grid-cols-2 gap-3 pt-2 text-xs sm:text-sm text-slate-200">
+                <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 flex items-center gap-2.5">
+                  <Award className="w-5 h-5 text-amber-300 shrink-0" />
+                  <span>Transparent, science-grounded explanation before every session</span>
+                </div>
+                <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 flex items-center gap-2.5">
+                  <ShieldCheck className="w-5 h-5 text-cyan-300 shrink-0" />
+                  <span>Safe, ethical, and judgment-free personal guidance</span>
+                </div>
               </div>
             </div>
           </div>
@@ -716,22 +755,46 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Branded Footer with Logo */}
-      <footer className="relative z-10 border-t border-white/10 bg-[#050711] py-10 px-5">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <img
-              src="/logo.png"
-              alt="Mindcraft Logo"
-              className="w-8 h-8 rounded-lg object-cover border border-white/15"
-            />
-            <span className="font-bold text-sm bg-gradient-to-r from-cyan-300 to-amber-300 bg-clip-text text-transparent">
-              Mindcraft Hypnotherapy
-            </span>
+      {/* Branded Footer with Legal & Policy Links */}
+      <footer className="relative z-10 border-t border-white/10 bg-[#050711] py-12 px-5">
+        <div className="max-w-6xl mx-auto space-y-6">
+          <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <img
+                src="/logo.png"
+                alt="Mindcraft Logo"
+                className="w-9 h-9 rounded-lg object-cover border border-white/15"
+              />
+              <div>
+                <span className="font-bold text-sm bg-gradient-to-r from-cyan-300 to-amber-300 bg-clip-text text-transparent block">
+                  Mindcraft Hypnotherapy
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  Guided Subconscious Coaching & Clinical Hypnotherapy
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-6 text-xs font-medium text-slate-300">
+              <Link href="/terms" className="hover:text-amber-300 transition">
+                Terms & Conditions
+              </Link>
+              <Link href="/privacy-policy" className="hover:text-cyan-300 transition">
+                Privacy Policy
+              </Link>
+              <Link href="/refund-policy" className="hover:text-purple-300 transition">
+                Refund & Cancellation
+              </Link>
+            </div>
           </div>
-          <p className="text-xs text-slate-400 text-center">
-            © 2026 Mindcraft Hypnotherapy & Wellness. All rights reserved.
-          </p>
+
+          <div className="border-t border-white/5 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-500">
+            <p>© 2026 Mindcraft Hypnotherapy & Wellness. All rights reserved.</p>
+            <p className="text-center sm:text-right max-w-md">
+              Wellness Notice: Hypnotherapy sessions are educational and complementary
+              mind-wellness practices and do not replace medical or psychiatric treatment.
+            </p>
+          </div>
         </div>
       </footer>
 
@@ -813,6 +876,30 @@ export default function HomePage() {
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-sm focus:outline-none focus:border-amber-400"
                     />
                   </div>
+
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    By confirming, you agree to our{' '}
+                    <Link href="/terms" target="_blank" className="text-cyan-300 underline">
+                      Terms & Wellness Disclaimer
+                    </Link>
+                    ,{' '}
+                    <Link
+                      href="/privacy-policy"
+                      target="_blank"
+                      className="text-cyan-300 underline"
+                    >
+                      Privacy Policy
+                    </Link>
+                    , and{' '}
+                    <Link
+                      href="/refund-policy"
+                      target="_blank"
+                      className="text-cyan-300 underline"
+                    >
+                      Refund Policy
+                    </Link>
+                    .
+                  </p>
 
                   <button
                     type="submit"
@@ -968,6 +1055,9 @@ export default function HomePage() {
           </div>
         </div>
       )}
+
+      {/* Floating 1-on-1 Chat with Hypnotherapist */}
+      <TherapistChat />
     </main>
   );
 }
