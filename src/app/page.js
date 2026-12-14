@@ -482,7 +482,7 @@ export default function HomePage() {
 
       {/* Footer */}
       <footer className="border-t border-white/10 py-8 text-center text-xs text-slate-500">
-        <p>© {new Date().getFullYear()} Mindcraft Hypnotherapy & Wellness. All rights reserved.</p>
+        <p>© 2026 Mindcraft Hypnotherapy & Wellness. All rights reserved.</p>
       </footer>
 
       {/* Enrollment Modal */}
