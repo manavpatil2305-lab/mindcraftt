@@ -41,6 +41,7 @@ const FALLBACK_BATCHES = [
   {
     id: 'demo-1',
     isDemo: true,
+    sessionType: 'group',
     title: 'Deep Stress & Overthinking Reset',
     tag: 'Live Soon',
     accent: 'amber',
@@ -57,6 +58,7 @@ const FALLBACK_BATCHES = [
   {
     id: 'demo-2',
     isDemo: true,
+    sessionType: 'group',
     title: 'Restorative Sleep & Subconscious Calm',
     tag: 'Evening Batch',
     accent: 'cyan',
@@ -73,6 +75,7 @@ const FALLBACK_BATCHES = [
   {
     id: 'demo-3',
     isDemo: true,
+    sessionType: 'group',
     title: 'Confidence, Focus & Habit Mastery',
     tag: 'New Year Special',
     accent: 'violet',
@@ -84,6 +87,24 @@ const FALLBACK_BATCHES = [
     description:
       'Break subconscious mental blocks, eliminate procrastination, and build unshakeable focus for career and personal goals.',
     whatsappGroupLink: 'https://chat.whatsapp.com',
+    liveMeetLink: 'https://meet.google.com',
+  },
+];
+
+const FALLBACK_PRIVATE_TOPICS = [
+  {
+    id: 'demo-1on1-1',
+    isDemo: true,
+    sessionType: 'one-on-one',
+    title: 'Personal Anxiety, Phobia & Emotional Block Release',
+    tag: '1-on-1 Confidential',
+    accent: 'violet',
+    date: 'Custom Slot Coordinated via WhatsApp',
+    time: 'Flexible Evening & Weekend Slots',
+    duration: '60 Mins Private Call',
+    price: 2499,
+    description:
+      'Work one-on-one in a private, judgment-free session tailored specifically to your personal challenges, emotional blocks, or deep relaxation goals.',
     liveMeetLink: 'https://meet.google.com',
   },
 ];
@@ -100,9 +121,9 @@ const FAQS = [
       'Yes. Because hypnotherapy works through voice guidance and mental focus, experiencing a session from the comfort and safety of your own home often allows deeper relaxation than a clinic room.',
   },
   {
-    question: 'How do I join the batch after enrolling?',
+    question: 'How do I join the batch or 1-on-1 session after enrolling?',
     answer:
-      'Immediately after confirmation, your private batch WhatsApp group invite link and live session join button unlock on screen and remain accessible anytime inside "My Sessions".',
+      'Immediately after confirmation, your private access links unlock on screen and remain accessible anytime inside "My Sessions" in the top bar.',
   },
   {
     question: 'What do I need to prepare before a session starts?',
@@ -133,7 +154,7 @@ const CARD_THEMES = {
 };
 
 export default function HomePage() {
-  const [liveBatches, setLiveBatches] = useState([]);
+  const [allSessions, setAllSessions] = useState([]);
   const [selectedSession, setSelectedSession] = useState(null);
   const [formData, setFormData] = useState({ name: '', whatsapp: '', email: '' });
   const [submitting, setSubmitting] = useState(false);
@@ -148,17 +169,16 @@ export default function HomePage() {
   const [lookupPhone, setLookupPhone] = useState('');
   const [lookupLoading, setLookupLoading] = useState(false);
 
-  // Sync live batches from Firestore
   useEffect(() => {
     const q = query(collection(db, 'batches'), orderBy('createdAt', 'desc'));
     const unsub = onSnapshot(
       q,
       (snapshot) => {
         const docs = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-        setLiveBatches(docs);
+        setAllSessions(docs);
       },
       () => {
-        setLiveBatches([]);
+        setAllSessions([]);
       }
     );
     return () => unsub();
@@ -209,8 +229,11 @@ export default function HomePage() {
     e.preventDefault();
     setSubmitting(true);
 
+    const isOneOnOne = selectedSession.sessionType === 'one-on-one';
+
     const enrollmentPayload = {
       batchId: selectedSession.id || 'private-1on1',
+      sessionType: isOneOnOne ? 'one-on-one' : 'group',
       sessionTitle: selectedSession.title,
       price: selectedSession.price,
       date: selectedSession.date || 'Scheduled Session',
@@ -218,8 +241,9 @@ export default function HomePage() {
       studentName: formData.name.trim(),
       whatsapp: formData.whatsapp.trim(),
       email: formData.email.trim(),
-      whatsappGroupLink:
-        selectedSession.whatsappGroupLink || 'https://chat.whatsapp.com',
+      whatsappGroupLink: isOneOnOne
+        ? ''
+        : selectedSession.whatsappGroupLink || 'https://chat.whatsapp.com',
       liveMeetLink: selectedSession.liveMeetLink || 'https://meet.google.com',
     };
 
@@ -229,7 +253,7 @@ export default function HomePage() {
         createdAt: serverTimestamp(),
       });
 
-      if (selectedSession.id && !selectedSession.isDemo) {
+      if (selectedSession.id && !selectedSession.isDemo && !isOneOnOne) {
         await updateDoc(doc(db, 'batches', selectedSession.id), {
           seatsLeft: increment(-1),
         });
@@ -271,7 +295,13 @@ export default function HomePage() {
     return <Moon className="w-4 h-4" />;
   };
 
-  const displayedBatches = liveBatches.length > 0 ? liveBatches : FALLBACK_BATCHES;
+  const liveGroupBatches = allSessions.filter((s) => s.sessionType !== 'one-on-one');
+  const livePrivateTopics = allSessions.filter((s) => s.sessionType === 'one-on-one');
+
+  const displayedBatches =
+    liveGroupBatches.length > 0 ? liveGroupBatches : FALLBACK_BATCHES;
+  const displayedPrivateTopics =
+    livePrivateTopics.length > 0 ? livePrivateTopics : FALLBACK_PRIVATE_TOPICS;
 
   return (
     <main className="min-h-screen bg-[#060814] text-slate-100 selection:bg-purple-500/30 relative overflow-x-hidden">
@@ -516,52 +546,90 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Private 1-on-1 Session Section */}
+      {/* Dynamic Private 1-on-1 Sessions Section */}
       <section id="private" className="relative z-10 max-w-6xl mx-auto px-5 pb-20">
-        <div className="rounded-3xl bg-gradient-to-br from-purple-950/60 via-[#0d1228] to-amber-950/30 border border-purple-400/30 p-8 md:p-12 flex flex-col md:flex-row items-center justify-between gap-8 shadow-2xl shadow-purple-950/25">
-          <div className="max-w-xl">
-            <div className="inline-flex items-center gap-2 text-amber-300 text-xs font-bold uppercase tracking-wider mb-3">
-              <UserCheck className="w-4 h-4" /> Personalized & Confidential
+        <div className="rounded-3xl bg-gradient-to-br from-purple-950/50 via-[#0d1228] to-amber-950/25 border border-purple-400/30 p-7 md:p-10 shadow-2xl shadow-purple-950/25">
+          <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
+            <div>
+              <div className="inline-flex items-center gap-2 text-amber-300 text-xs font-bold uppercase tracking-wider mb-2">
+                <UserCheck className="w-4 h-4" /> Personalized & Confidential
+              </div>
+              <h2 className="text-3xl font-extrabold text-white">
+                Private 1-on-1 Hypnotherapy Sessions
+              </h2>
             </div>
-            <h2 className="text-3xl font-extrabold text-white">
-              Private 1-on-1 Hypnotherapy Sessions
-            </h2>
-            <p className="text-slate-300 mt-3 leading-relaxed text-sm md:text-base">
-              Work one-on-one in a private, judgment-free session tailored specifically
-              to your personal challenges, emotional blocks, phobias, or deep relaxation
-              goals.
-            </p>
-            <div className="mt-5 flex flex-wrap gap-4 text-xs text-slate-200">
+            <div className="flex flex-wrap gap-4 text-xs text-slate-200">
               <span className="flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-cyan-300" /> Private & Confidential
+                <ShieldCheck className="w-4 h-4 text-cyan-300" /> 1-on-1 Confidential
               </span>
               <span className="flex items-center gap-1.5">
-                <Clock className="w-4 h-4 text-amber-300" /> 60-Minute Live Session
+                <Clock className="w-4 h-4 text-amber-300" /> Flexible Scheduling
               </span>
             </div>
           </div>
 
-          <div className="w-full md:w-auto bg-[#060814]/90 border border-amber-400/25 rounded-2xl p-6 text-center min-w-[260px]">
-            <span className="text-xs text-slate-400">Private Consultation</span>
-            <div className="text-3xl font-extrabold bg-gradient-to-r from-amber-300 to-cyan-300 bg-clip-text text-transparent mt-1">
-              ₹2,499
-            </div>
-            <span className="text-xs text-purple-300 block mt-1">
-              Flexible Evening & Weekend Slots
-            </span>
-            <button
-              onClick={() =>
-                handleOpenBooking({
-                  title: 'Private 1-on-1 Hypnotherapy Session',
-                  price: 2499,
-                  date: 'Custom Slot Coordinated via WhatsApp',
-                  time: '60-Minute Private Session',
-                })
-              }
-              className="mt-5 w-full py-3 px-6 rounded-xl font-bold text-sm bg-gradient-to-r from-amber-400 via-purple-400 to-cyan-400 text-slate-950 hover:brightness-110 transition cursor-pointer shadow-lg shadow-purple-500/20"
-            >
-              Book 1-on-1 Session
-            </button>
+          <div
+            className={`grid ${
+              displayedPrivateTopics.length === 1
+                ? 'grid-cols-1'
+                : 'md:grid-cols-2 lg:grid-cols-3'
+            } gap-6`}
+          >
+            {displayedPrivateTopics.map((topic) => {
+              const theme = CARD_THEMES[topic.accent] || CARD_THEMES.violet;
+              return (
+                <div
+                  key={topic.id}
+                  className={`rounded-2xl border p-6 flex flex-col justify-between transition ${theme.card}`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <span className={`px-3 py-1 rounded-full text-xs ${theme.badge}`}>
+                        {topic.tag}
+                      </span>
+                      {topic.isLive && (
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-400 text-slate-950 animate-pulse">
+                          ● LIVE NOW
+                        </span>
+                      )}
+                    </div>
+
+                    <h3 className="text-xl font-bold text-white mb-2">{topic.title}</h3>
+                    <p className="text-sm text-slate-300/85 leading-relaxed mb-5">
+                      {topic.description}
+                    </p>
+
+                    <div className="space-y-2 text-xs text-slate-300 border-t border-white/10 pt-3">
+                      <div className="flex items-center gap-2">
+                        <Calendar className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                        <span>{topic.date}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Clock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                        <span>
+                          {topic.time} ({topic.duration})
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-6 pt-4 border-t border-white/10 flex items-center justify-between">
+                    <div>
+                      <span className="text-xs text-slate-400 block">Private Fee</span>
+                      <span className="text-2xl font-extrabold text-white">
+                        ₹{topic.price}
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => handleOpenBooking(topic)}
+                      className={`px-5 py-2.5 rounded-xl font-bold text-sm transition cursor-pointer shadow-md ${theme.btn}`}
+                    >
+                      Book 1-on-1
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -688,7 +756,9 @@ export default function HomePage() {
                   />
                   <div>
                     <span className="text-[11px] text-amber-300 font-bold uppercase tracking-wider block">
-                      Mindcraft Enrollment
+                      {selectedSession.sessionType === 'one-on-one'
+                        ? 'Private 1-on-1 Booking'
+                        : 'Batch Enrollment'}
                     </span>
                     <h3 className="text-lg font-bold text-white leading-snug">
                       {selectedSession.title}
@@ -716,7 +786,7 @@ export default function HomePage() {
 
                   <div>
                     <label className="block text-xs text-slate-300 mb-1">
-                      WhatsApp Number (For Private Batch Group)
+                      WhatsApp Number (For Session Coordination)
                     </label>
                     <input
                       type="tel"
@@ -750,8 +820,8 @@ export default function HomePage() {
                     className="w-full py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-cyan-400 via-purple-400 to-amber-300 text-slate-950 hover:brightness-110 transition cursor-pointer"
                   >
                     {submitting
-                      ? 'Confirming Enrollment...'
-                      : `Confirm & Unlock Batch (₹${selectedSession.price})`}
+                      ? 'Confirming...'
+                      : `Confirm & Unlock Access (₹${selectedSession.price})`}
                   </button>
                 </form>
               </>
@@ -765,26 +835,28 @@ export default function HomePage() {
                   />
                   <CheckCircle2 className="w-6 h-6 text-emerald-400 bg-[#0b1024] rounded-full absolute -bottom-1 -right-1" />
                 </div>
-                <h3 className="text-xl font-bold text-white">Batch Access Unlocked!</h3>
+                <h3 className="text-xl font-bold text-white">Session Access Unlocked!</h3>
                 <p className="text-sm text-slate-300 mt-2">
-                  Welcome, <strong>{bookedRecord.studentName}</strong>. Join your private
-                  WhatsApp group below for batch updates:
+                  Thank you, <strong>{bookedRecord.studentName}</strong>. Your private
+                  session links are ready below and saved in <strong>My Sessions</strong>.
                 </p>
 
                 <div className="mt-5 space-y-2.5">
-                  <a
-                    href={bookedRecord.whatsappGroupLink}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="w-full py-3 rounded-xl bg-emerald-500 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 hover:brightness-110 transition"
-                  >
-                    <MessageCircle className="w-4 h-4" /> Join Private WhatsApp Group
-                  </a>
+                  {bookedRecord.whatsappGroupLink && (
+                    <a
+                      href={bookedRecord.whatsappGroupLink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="w-full py-3 rounded-xl bg-emerald-500 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 hover:brightness-110 transition"
+                    >
+                      <MessageCircle className="w-4 h-4" /> Join Private WhatsApp Group
+                    </a>
+                  )}
                   <a
                     href={bookedRecord.liveMeetLink}
                     target="_blank"
                     rel="noreferrer"
-                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2"
+                    className="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2"
                   >
                     <Video className="w-4 h-4" /> Open Live Session Link
                   </a>
@@ -801,7 +873,7 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* My Sessions Portal Modal (With Cross-Device WhatsApp Lookup) */}
+      {/* My Sessions Portal Modal */}
       {showMySessions && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
           <div className="bg-[#0b1024] border border-cyan-400/30 rounded-2xl max-w-lg w-full p-6 relative max-h-[85vh] overflow-y-auto shadow-2xl">
@@ -826,7 +898,6 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Cross-device phone lookup */}
             <form onSubmit={handleLookupSessions} className="mt-4 flex gap-2">
               <input
                 type="tel"
@@ -866,15 +937,21 @@ export default function HomePage() {
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2.5 pt-1">
-                      <a
-                        href={item.whatsappGroupLink}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="py-2.5 px-3 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-emerald-500/30 transition"
-                      >
-                        <MessageCircle className="w-4 h-4" /> WhatsApp Group
-                      </a>
+                    <div
+                      className={`grid ${
+                        item.whatsappGroupLink ? 'grid-cols-2' : 'grid-cols-1'
+                      } gap-2.5 pt-1`}
+                    >
+                      {item.whatsappGroupLink && (
+                        <a
+                          href={item.whatsappGroupLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="py-2.5 px-3 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-emerald-500/30 transition"
+                        >
+                          <MessageCircle className="w-4 h-4" /> WhatsApp Group
+                        </a>
+                      )}
                       <a
                         href={item.liveMeetLink}
                         target="_blank"

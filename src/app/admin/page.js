@@ -23,12 +23,12 @@ import {
   Trash2,
   Radio,
   Users,
+  UserCheck,
   MessageCircle,
   Video,
   LogOut,
   Calendar,
   Clock,
-  Sparkles,
   ExternalLink,
   CheckCircle2,
 } from 'lucide-react';
@@ -40,12 +40,13 @@ export default function AdminDashboard() {
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
 
-  const [activeTab, setActiveTab] = useState('batches');
-  const [batches, setBatches] = useState([]);
+  const [activeTab, setActiveTab] = useState('sessions');
+  const [sessions, setSessions] = useState([]);
   const [enrollments, setEnrollments] = useState([]);
   const [saving, setSaving] = useState(false);
 
-  const [newBatch, setNewBatch] = useState({
+  const [newSession, setNewSession] = useState({
+    sessionType: 'group', // 'group' or 'one-on-one'
     title: '',
     tag: 'Live Batch',
     accent: 'cyan',
@@ -75,7 +76,7 @@ export default function AdminDashboard() {
       orderBy('createdAt', 'desc')
     );
     const unsubBatches = onSnapshot(batchesQuery, (snapshot) => {
-      setBatches(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      setSessions(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
     });
 
     const enrollQuery = query(
@@ -97,24 +98,28 @@ export default function AdminDashboard() {
     setLoginError('');
     try {
       await signInWithEmailAndPassword(auth, email, password);
-    } catch (err) {
+    } catch {
       setLoginError('Invalid admin email or password. Check Firebase Authentication.');
     }
   };
 
-  const handleCreateBatch = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      await addDoc(collection(db, 'batches'), {
-        ...newBatch,
-        seatsLeft: Number(newBatch.seatsLeft),
-        price: Number(newBatch.price),
-        isLive: false,
-        createdAt: serverTimestamp(),
+  const handleTypeSwitch = (type) => {
+    if (type === 'one-on-one') {
+      setNewSession({
+        ...newSession,
+        sessionType: 'one-on-one',
+        tag: '1-on-1 Private',
+        accent: 'violet',
+        date: 'Flexible Slot After Booking',
+        time: 'Evening / Weekend Slot',
+        duration: '60 Mins Private Call',
+        price: 2499,
+        whatsappGroupLink: '',
       });
-      setNewBatch({
-        title: '',
+    } else {
+      setNewSession({
+        ...newSession,
+        sessionType: 'group',
         tag: 'Live Batch',
         accent: 'cyan',
         date: '',
@@ -122,32 +127,55 @@ export default function AdminDashboard() {
         duration: '5 Days Live Batch',
         seatsLeft: 15,
         price: 999,
+      });
+    }
+  };
+
+  const handleCreateSession = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await addDoc(collection(db, 'batches'), {
+        ...newSession,
+        seatsLeft:
+          newSession.sessionType === 'one-on-one'
+            ? 999
+            : Number(newSession.seatsLeft),
+        price: Number(newSession.price),
+        isLive: false,
+        createdAt: serverTimestamp(),
+      });
+
+      handleTypeSwitch(newSession.sessionType);
+      setNewSession((prev) => ({
+        ...prev,
+        title: '',
         description: '',
         whatsappGroupLink: '',
         liveMeetLink: '',
-      });
+      }));
     } catch (err) {
-      alert('Error publishing batch: ' + err.message);
+      alert('Error publishing session: ' + err.message);
     }
     setSaving(false);
   };
 
-  const toggleLiveStatus = async (batch) => {
+  const toggleLiveStatus = async (item) => {
     try {
-      await updateDoc(doc(db, 'batches', batch.id), {
-        isLive: !batch.isLive,
+      await updateDoc(doc(db, 'batches', item.id), {
+        isLive: !item.isLive,
       });
     } catch (err) {
       alert('Error updating live status: ' + err.message);
     }
   };
 
-  const handleDeleteBatch = async (batchId) => {
-    if (!confirm('Delete this batch from the website?')) return;
+  const handleDeleteSession = async (id) => {
+    if (!confirm('Delete this session from the website?')) return;
     try {
-      await deleteDoc(doc(db, 'batches', batchId));
+      await deleteDoc(doc(db, 'batches', id));
     } catch (err) {
-      alert('Error deleting batch: ' + err.message);
+      alert('Error deleting session: ' + err.message);
     }
   };
 
@@ -159,7 +187,6 @@ export default function AdminDashboard() {
     );
   }
 
-  // Admin Login Screen
   if (!user) {
     return (
       <div className="min-h-screen bg-[#060814] text-slate-100 flex items-center justify-center p-4">
@@ -227,7 +254,9 @@ export default function AdminDashboard() {
     );
   }
 
-  // Logged-In Dashboard
+  const groupCount = sessions.filter((s) => s.sessionType !== 'one-on-one').length;
+  const oneOnOneCount = sessions.filter((s) => s.sessionType === 'one-on-one').length;
+
   return (
     <div className="min-h-screen bg-[#060814] text-slate-100 pb-20">
       {/* Top Bar */}
@@ -269,38 +298,44 @@ export default function AdminDashboard() {
 
       <main className="max-w-6xl mx-auto px-5 pt-8">
         {/* Stats Row */}
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-8">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
           <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/10">
-            <span className="text-xs text-slate-400">Published Batches</span>
+            <span className="text-xs text-slate-400">Group Batches</span>
             <div className="text-2xl font-extrabold text-cyan-300 mt-1">
-              {batches.length}
+              {groupCount}
             </div>
           </div>
           <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/10">
-            <span className="text-xs text-slate-400">Total Enrollments</span>
+            <span className="text-xs text-slate-400">1-on-1 Topics</span>
+            <div className="text-2xl font-extrabold text-purple-300 mt-1">
+              {oneOnOneCount}
+            </div>
+          </div>
+          <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/10">
+            <span className="text-xs text-slate-400">Total Bookings</span>
             <div className="text-2xl font-extrabold text-amber-300 mt-1">
               {enrollments.length}
             </div>
           </div>
-          <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/10 col-span-2 md:col-span-1">
-            <span className="text-xs text-slate-400">Live Sessions Active</span>
+          <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/10">
+            <span className="text-xs text-slate-400">Live Sessions</span>
             <div className="text-2xl font-extrabold text-emerald-400 mt-1">
-              {batches.filter((b) => b.isLive).length}
+              {sessions.filter((b) => b.isLive).length}
             </div>
           </div>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex gap-3 mb-8 border-b border-white/10 pb-4">
+        <div className="flex flex-wrap gap-3 mb-8 border-b border-white/10 pb-4">
           <button
-            onClick={() => setActiveTab('batches')}
+            onClick={() => setActiveTab('sessions')}
             className={`px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
-              activeTab === 'batches'
+              activeTab === 'sessions'
                 ? 'bg-gradient-to-r from-cyan-400 to-purple-400 text-slate-950'
                 : 'bg-white/5 text-slate-300 hover:bg-white/10'
             }`}
           >
-            Manage Batches ({batches.length})
+            Manage Batches & 1-on-1 Topics ({sessions.length})
           </button>
           <button
             onClick={() => setActiveTab('students')}
@@ -314,27 +349,59 @@ export default function AdminDashboard() {
           </button>
         </div>
 
-        {activeTab === 'batches' ? (
+        {activeTab === 'sessions' ? (
           <div className="grid lg:grid-cols-5 gap-8">
-            {/* Create New Batch Form */}
+            {/* Create New Group Batch OR 1-on-1 Topic Form */}
             <div className="lg:col-span-2">
               <div className="rounded-2xl bg-[#0b1024] border border-cyan-400/25 p-6">
                 <h2 className="text-lg font-extrabold text-white flex items-center gap-2 mb-4">
-                  <Plus className="w-5 h-5 text-cyan-400" /> Publish New Batch
+                  <Plus className="w-5 h-5 text-cyan-400" /> Publish New Session
                 </h2>
 
-                <form onSubmit={handleCreateBatch} className="space-y-3.5 text-sm">
+                {/* Session Type Switcher */}
+                <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-white/5 border border-white/10 mb-4">
+                  <button
+                    type="button"
+                    onClick={() => handleTypeSwitch('group')}
+                    className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      newSession.sessionType === 'group'
+                        ? 'bg-cyan-400 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5" /> Group Batch
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleTypeSwitch('one-on-one')}
+                    className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      newSession.sessionType === 'one-on-one'
+                        ? 'bg-purple-400 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <UserCheck className="w-3.5 h-3.5" /> 1-on-1 Topic
+                  </button>
+                </div>
+
+                <form onSubmit={handleCreateSession} className="space-y-3.5 text-sm">
                   <div>
                     <label className="block text-xs text-slate-300 mb-1">
-                      Batch Topic / Title
+                      {newSession.sessionType === 'one-on-one'
+                        ? '1-on-1 Session Topic'
+                        : 'Batch Topic / Title'}
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="e.g. Deep Stress & Overthinking Reset"
-                      value={newBatch.title}
+                      placeholder={
+                        newSession.sessionType === 'one-on-one'
+                          ? 'e.g. 1-on-1 Phobia & Deep Anxiety Release'
+                          : 'e.g. Deep Stress & Overthinking Reset'
+                      }
+                      value={newSession.title}
                       onChange={(e) =>
-                        setNewBatch({ ...newBatch, title: e.target.value })
+                        setNewSession({ ...newSession, title: e.target.value })
                       }
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 focus:outline-none focus:border-cyan-400"
                     />
@@ -347,9 +414,9 @@ export default function AdminDashboard() {
                         type="text"
                         required
                         placeholder="Most Popular"
-                        value={newBatch.tag}
+                        value={newSession.tag}
                         onChange={(e) =>
-                          setNewBatch({ ...newBatch, tag: e.target.value })
+                          setNewSession({ ...newSession, tag: e.target.value })
                         }
                         className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 focus:outline-none focus:border-cyan-400"
                       />
@@ -359,9 +426,9 @@ export default function AdminDashboard() {
                         Card Theme
                       </label>
                       <select
-                        value={newBatch.accent}
+                        value={newSession.accent}
                         onChange={(e) =>
-                          setNewBatch({ ...newBatch, accent: e.target.value })
+                          setNewSession({ ...newSession, accent: e.target.value })
                         }
                         className="w-full px-3.5 py-2.5 rounded-xl bg-[#111730] border border-white/15 focus:outline-none focus:border-cyan-400"
                       >
@@ -375,15 +442,21 @@ export default function AdminDashboard() {
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs text-slate-300 mb-1">
-                        Start Date
+                        {newSession.sessionType === 'one-on-one'
+                          ? 'Schedule Note'
+                          : 'Start Date'}
                       </label>
                       <input
                         type="text"
                         required
-                        placeholder="Starts 20 Dec 2026"
-                        value={newBatch.date}
+                        placeholder={
+                          newSession.sessionType === 'one-on-one'
+                            ? 'Custom Slot After Booking'
+                            : 'Starts 20 Dec 2026'
+                        }
+                        value={newSession.date}
                         onChange={(e) =>
-                          setNewBatch({ ...newBatch, date: e.target.value })
+                          setNewSession({ ...newSession, date: e.target.value })
                         }
                         className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 focus:outline-none focus:border-cyan-400"
                       />
@@ -396,51 +469,59 @@ export default function AdminDashboard() {
                         type="text"
                         required
                         placeholder="8:00 PM – 9:15 PM IST"
-                        value={newBatch.time}
+                        value={newSession.time}
                         onChange={(e) =>
-                          setNewBatch({ ...newBatch, time: e.target.value })
+                          setNewSession({ ...newSession, time: e.target.value })
                         }
                         className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 focus:outline-none focus:border-cyan-400"
                       />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-3">
+                  <div
+                    className={`grid ${
+                      newSession.sessionType === 'group' ? 'grid-cols-3' : 'grid-cols-2'
+                    } gap-3`}
+                  >
                     <div>
                       <label className="block text-xs text-slate-300 mb-1">Duration</label>
                       <input
                         type="text"
                         required
-                        placeholder="5 Days"
-                        value={newBatch.duration}
+                        placeholder="60 Mins"
+                        value={newSession.duration}
                         onChange={(e) =>
-                          setNewBatch({ ...newBatch, duration: e.target.value })
+                          setNewSession({ ...newSession, duration: e.target.value })
                         }
-                        className="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/15 focus:outline-none focus:border-cyan-400"
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 focus:outline-none focus:border-cyan-400"
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs text-slate-300 mb-1">Seats</label>
-                      <input
-                        type="number"
-                        required
-                        min="1"
-                        value={newBatch.seatsLeft}
-                        onChange={(e) =>
-                          setNewBatch({ ...newBatch, seatsLeft: e.target.value })
-                        }
-                        className="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/15 focus:outline-none focus:border-cyan-400"
-                      />
-                    </div>
+
+                    {newSession.sessionType === 'group' && (
+                      <div>
+                        <label className="block text-xs text-slate-300 mb-1">Seats</label>
+                        <input
+                          type="number"
+                          required
+                          min="1"
+                          value={newSession.seatsLeft}
+                          onChange={(e) =>
+                            setNewSession({ ...newSession, seatsLeft: e.target.value })
+                          }
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 focus:outline-none focus:border-cyan-400"
+                        />
+                      </div>
+                    )}
+
                     <div>
                       <label className="block text-xs text-slate-300 mb-1">Fee (₹)</label>
                       <input
                         type="number"
                         required
                         min="0"
-                        value={newBatch.price}
+                        value={newSession.price}
                         onChange={(e) =>
-                          setNewBatch({ ...newBatch, price: e.target.value })
+                          setNewSession({ ...newSession, price: e.target.value })
                         }
                         className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 focus:outline-none focus:border-cyan-400"
                       />
@@ -454,35 +535,37 @@ export default function AdminDashboard() {
                     <textarea
                       rows={2}
                       required
-                      placeholder="What participants will experience and learn..."
-                      value={newBatch.description}
+                      placeholder="What participants will experience and resolve..."
+                      value={newSession.description}
                       onChange={(e) =>
-                        setNewBatch({ ...newBatch, description: e.target.value })
+                        setNewSession({ ...newSession, description: e.target.value })
                       }
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 focus:outline-none focus:border-cyan-400"
                     />
                   </div>
 
-                  <div className="pt-2 border-t border-white/10">
-                    <label className="block text-xs text-emerald-300 font-semibold mb-1">
-                      Hidden WhatsApp Group Invite Link (Unlocked After Enrollment)
-                    </label>
-                    <input
-                      type="url"
-                      required
-                      placeholder="https://chat.whatsapp.com/..."
-                      value={newBatch.whatsappGroupLink}
-                      onChange={(e) =>
-                        setNewBatch({
-                          ...newBatch,
-                          whatsappGroupLink: e.target.value,
-                        })
-                      }
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-emerald-950/20 border border-emerald-400/30 focus:outline-none focus:border-emerald-400"
-                    />
-                  </div>
+                  {newSession.sessionType === 'group' && (
+                    <div className="pt-2 border-t border-white/10">
+                      <label className="block text-xs text-emerald-300 font-semibold mb-1">
+                        Hidden WhatsApp Group Invite Link
+                      </label>
+                      <input
+                        type="url"
+                        required
+                        placeholder="https://chat.whatsapp.com/..."
+                        value={newSession.whatsappGroupLink}
+                        onChange={(e) =>
+                          setNewSession({
+                            ...newSession,
+                            whatsappGroupLink: e.target.value,
+                          })
+                        }
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-emerald-950/20 border border-emerald-400/30 focus:outline-none focus:border-emerald-400"
+                      />
+                    </div>
+                  )}
 
-                  <div>
+                  <div className="pt-1">
                     <label className="block text-xs text-amber-300 font-semibold mb-1">
                       Live Session Meeting Link (Zoom / Google Meet)
                     </label>
@@ -490,9 +573,9 @@ export default function AdminDashboard() {
                       type="url"
                       required
                       placeholder="https://meet.google.com/..."
-                      value={newBatch.liveMeetLink}
+                      value={newSession.liveMeetLink}
                       onChange={(e) =>
-                        setNewBatch({ ...newBatch, liveMeetLink: e.target.value })
+                        setNewSession({ ...newSession, liveMeetLink: e.target.value })
                       }
                       className="w-full px-3.5 py-2.5 rounded-xl bg-amber-950/20 border border-amber-400/30 focus:outline-none focus:border-amber-400"
                     />
@@ -503,105 +586,127 @@ export default function AdminDashboard() {
                     disabled={saving}
                     className="w-full py-3 rounded-xl font-bold bg-gradient-to-r from-cyan-400 via-purple-400 to-amber-300 text-slate-950 hover:brightness-110 transition cursor-pointer"
                   >
-                    {saving ? 'Publishing...' : 'Publish Batch to Live Website'}
+                    {saving
+                      ? 'Publishing...'
+                      : newSession.sessionType === 'one-on-one'
+                      ? 'Publish 1-on-1 Topic to Website'
+                      : 'Publish Group Batch to Website'}
                   </button>
                 </form>
               </div>
             </div>
 
-            {/* Active Batches List */}
+            {/* Active Batches & 1-on-1 Topics List */}
             <div className="lg:col-span-3 space-y-4">
               <h2 className="text-lg font-extrabold text-white">
-                Live Batches & Session Controls
+                Published Batches & 1-on-1 Sessions
               </h2>
 
-              {batches.length === 0 ? (
+              {sessions.length === 0 ? (
                 <div className="p-8 rounded-2xl bg-white/[0.02] border border-white/10 text-center text-sm text-slate-400">
-                  No batches published yet. Use the form on the left to publish your first
-                  batch—it will appear on the public website immediately.
+                  No sessions published yet. Choose Group Batch or 1-on-1 Topic on the
+                  left to publish your first session.
                 </div>
               ) : (
-                batches.map((batch) => (
-                  <div
-                    key={batch.id}
-                    className="p-5 rounded-2xl bg-[#0b1024] border border-white/10 space-y-4"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-cyan-500/15 text-cyan-300">
-                            {batch.tag}
-                          </span>
-                          {batch.isLive && (
-                            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500 text-slate-950 animate-pulse">
-                              ● LIVE NOW
+                sessions.map((item) => {
+                  const isOneOnOne = item.sessionType === 'one-on-one';
+                  return (
+                    <div
+                      key={item.id}
+                      className="p-5 rounded-2xl bg-[#0b1024] border border-white/10 space-y-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                                isOneOnOne
+                                  ? 'bg-purple-500/20 text-purple-300 border border-purple-400/30'
+                                  : 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/30'
+                              }`}
+                            >
+                              {isOneOnOne ? '1-on-1 Private' : 'Group Batch'}
                             </span>
-                          )}
+                            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-white/10 text-slate-200">
+                              {item.tag}
+                            </span>
+                            {item.isLive && (
+                              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500 text-slate-950 animate-pulse">
+                                ● LIVE NOW
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="text-lg font-bold text-white mt-2">
+                            {item.title}
+                          </h3>
+                          <p className="text-xs text-slate-400 mt-1 flex flex-wrap gap-3">
+                            <span className="flex items-center gap-1">
+                              <Calendar className="w-3.5 h-3.5 text-cyan-400" />
+                              {item.date}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5 text-amber-400" />
+                              {item.time}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <Users className="w-3.5 h-3.5 text-purple-400" />
+                              {isOneOnOne ? 'Private 1-on-1' : `${item.seatsLeft} seats left`} • ₹{item.price}
+                            </span>
+                          </p>
                         </div>
-                        <h3 className="text-lg font-bold text-white mt-1.5">
-                          {batch.title}
-                        </h3>
-                        <p className="text-xs text-slate-400 mt-1 flex flex-wrap gap-3">
-                          <span className="flex items-center gap-1">
-                            <Calendar className="w-3.5 h-3.5 text-cyan-400" />
-                            {batch.date}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5 text-amber-400" />
-                            {batch.time}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Users className="w-3.5 h-3.5 text-purple-400" />
-                            {batch.seatsLeft} seats left • ₹{batch.price}
-                          </span>
-                        </p>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => toggleLiveStatus(item)}
+                            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                              item.isLive
+                                ? 'bg-emerald-500 text-slate-950'
+                                : 'bg-white/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                            }`}
+                          >
+                            <Radio className="w-3.5 h-3.5" />
+                            {item.isLive ? 'Session is LIVE' : 'Start Live'}
+                          </button>
+
+                          <button
+                            onClick={() => handleDeleteSession(item.id)}
+                            className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/25 text-red-300 border border-red-400/20 cursor-pointer"
+                            title="Delete Session"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => toggleLiveStatus(batch)}
-                          className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                            batch.isLive
-                              ? 'bg-emerald-500 text-slate-950'
-                              : 'bg-white/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
-                          }`}
+                      <div
+                        className={`grid ${
+                          item.whatsappGroupLink ? 'sm:grid-cols-2' : 'grid-cols-1'
+                        } gap-2 pt-3 border-t border-white/10 text-xs`}
+                      >
+                        {item.whatsappGroupLink && (
+                          <a
+                            href={item.whatsappGroupLink}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-3 py-2 rounded-lg bg-emerald-500/10 text-emerald-300 flex items-center gap-1.5 truncate hover:bg-emerald-500/20"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{item.whatsappGroupLink}</span>
+                          </a>
+                        )}
+                        <a
+                          href={item.liveMeetLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-3 py-2 rounded-lg bg-amber-500/10 text-amber-300 flex items-center gap-1.5 truncate hover:bg-amber-500/20"
                         >
-                          <Radio className="w-3.5 h-3.5" />
-                          {batch.isLive ? 'Session is LIVE' : 'Start Live Session'}
-                        </button>
-
-                        <button
-                          onClick={() => handleDeleteBatch(batch.id)}
-                          className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/25 text-red-300 border border-red-400/20 cursor-pointer"
-                          title="Delete Batch"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                          <Video className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">{item.liveMeetLink}</span>
+                        </a>
                       </div>
                     </div>
-
-                    <div className="grid sm:grid-cols-2 gap-2 pt-3 border-t border-white/10 text-xs">
-                      <a
-                        href={batch.whatsappGroupLink}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-3 py-2 rounded-lg bg-emerald-500/10 text-emerald-300 flex items-center gap-1.5 truncate hover:bg-emerald-500/20"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">{batch.whatsappGroupLink}</span>
-                      </a>
-                      <a
-                        href={batch.liveMeetLink}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-3 py-2 rounded-lg bg-amber-500/10 text-amber-300 flex items-center gap-1.5 truncate hover:bg-amber-500/20"
-                      >
-                        <Video className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">{batch.liveMeetLink}</span>
-                      </a>
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
@@ -650,7 +755,7 @@ export default function AdminDashboard() {
                           rel="noreferrer"
                           className="w-full py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5"
                         >
-                          <MessageCircle className="w-4 h-4" /> Message Student on WhatsApp
+                          <MessageCircle className="w-4 h-4" /> Message Client on WhatsApp
                         </a>
                       )}
                     </div>
