@@ -13,7 +13,69 @@ import {
   orderBy,
   serverTimestamp,
 } from 'firebase/firestore';
-import { MessageCircle, X, Send, Phone } from 'lucide-react';
+import { MessageCircle, X, Send, Phone, Sparkles } from 'lucide-react';
+
+function generateMindcraftAIReply(userText, visitorName) {
+  const text = userText.toLowerCase();
+  const firstName = visitorName ? visitorName.split(' ')[0] : 'there';
+
+  if (
+    text.includes('story') ||
+    text.includes('why') ||
+    text.includes('start') ||
+    text.includes('journey') ||
+    text.includes('founder') ||
+    text.includes('uncle') ||
+    text.includes('about')
+  ) {
+    return `Hi ${firstName}! Mindcraft was founded with one clear mission: most people struggle with daily stress, overthinking, and restless sleep simply because no one ever taught them how to work with their subconscious mind. Before every session, we explain the clear science behind conscious and subconscious cooperation so you gain practical, lifelong self-hypnosis tools.`;
+  }
+
+  if (
+    text.includes('safe') ||
+    text.includes('control') ||
+    text.includes('unconscious') ||
+    text.includes('scared') ||
+    text.includes('work') ||
+    text.includes('what is hypno')
+  ) {
+    return `Clinical hypnotherapy is completely safe—you never lose control or become unconscious. It feels like deeply focused relaxation, similar to being absorbed in calm music. You hear every word and can open your eyes anytime. You can also try the "24-Second Guided Calm" button at the top of this page right now!`;
+  }
+
+  if (
+    text.includes('1-on-1') ||
+    text.includes('1 on 1') ||
+    text.includes('private') ||
+    text.includes('personal') ||
+    text.includes('phobia')
+  ) {
+    return `Our Private 1-on-1 Hypnotherapy sessions are confidential 60-minute consultations tailored to your specific personal goals, phobias, or emotional blocks. Scroll to the "Private 1-on-1 Hypnotherapy Sessions" section on this page to choose a topic and book—our practitioner will coordinate your preferred slot via WhatsApp.`;
+  }
+
+  if (
+    text.includes('batch') ||
+    text.includes('group') ||
+    text.includes('price') ||
+    text.includes('fee') ||
+    text.includes('cost') ||
+    text.includes('join') ||
+    text.includes('book')
+  ) {
+    return `You can view all live Group Batches (starting from ₹799–₹1,499) right in the "Upcoming Session Batches" section. As soon as you enroll, your private WhatsApp group invite and live session link unlock automatically on screen and inside "My Sessions" at the top!`;
+  }
+
+  if (
+    text.includes('sleep') ||
+    text.includes('insomnia') ||
+    text.includes('stress') ||
+    text.includes('anxiety') ||
+    text.includes('overthinking')
+  ) {
+    return `Subconscious relaxation is especially effective for quieting nighttime overthinking and releasing stored stress. Our live evening batches guide you step-by-step through clinical self-hypnosis anchors you can use before sleep every night. Would you prefer a group batch or a private 1-on-1 session?`;
+  }
+
+  return `Thank you for reaching out, ${firstName}! I've noted your message for our lead hypnotherapist as well. In the meantime, you can explore our live Group Batches or Private 1-on-1 Sessions right on this page—or let me know if you have questions about timings, fees, or how a session works!`;
+}
 
 export default function TherapistChat() {
   const [isOpen, setIsOpen] = useState(false);
@@ -55,33 +117,52 @@ export default function TherapistChat() {
     }
   }, [messages, isOpen]);
 
+  const sendInstantAIResponse = async (targetChatId, questionText, name) => {
+    const aiReply = generateMindcraftAIReply(questionText, name);
+    setTimeout(async () => {
+      try {
+        await addDoc(collection(db, 'chats', targetChatId, 'messages'), {
+          sender: 'ai',
+          text: aiReply,
+          createdAt: serverTimestamp(),
+        });
+      } catch {
+        // Ignore if chat was deleted
+      }
+    }, 650);
+  };
+
   const handleStartChat = async (e) => {
     e.preventDefault();
     if (!visitorName.trim() || !firstMessage.trim()) return;
     setSending(true);
+    const questionText = firstMessage.trim();
+    const nameText = visitorName.trim();
 
     try {
       const newChatRef = doc(collection(db, 'chats'));
       const newId = newChatRef.id;
 
       await setDoc(newChatRef, {
-        visitorName: visitorName.trim(),
+        visitorName: nameText,
         visitorPhone: visitorPhone.trim(),
-        lastMessage: firstMessage.trim(),
+        lastMessage: questionText,
         unreadByAdmin: true,
         updatedAt: serverTimestamp(),
       });
 
       await addDoc(collection(db, 'chats', newId, 'messages'), {
         sender: 'visitor',
-        text: firstMessage.trim(),
+        text: questionText,
         createdAt: serverTimestamp(),
       });
 
       localStorage.setItem('mindcraft_chat_id', newId);
-      localStorage.setItem('mindcraft_chat_name', visitorName.trim());
+      localStorage.setItem('mindcraft_chat_name', nameText);
       setChatId(newId);
       setFirstMessage('');
+
+      sendInstantAIResponse(newId, questionText, nameText);
     } catch (err) {
       alert('Could not start chat: ' + err.message);
     }
@@ -106,6 +187,8 @@ export default function TherapistChat() {
         unreadByAdmin: true,
         updatedAt: serverTimestamp(),
       });
+
+      sendInstantAIResponse(chatId, text, visitorName);
     } catch (err) {
       alert('Message failed: ' + err.message);
     }
@@ -113,23 +196,25 @@ export default function TherapistChat() {
 
   return (
     <>
+      {/* Compact Circular Trigger on Mobile, Full Pill on Tablet/Desktop */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        aria-label="Chat with Hypnotherapist"
-        className="fixed bottom-5 right-5 z-40 flex items-center gap-2.5 px-4 py-3 rounded-full bg-gradient-to-r from-cyan-400 via-purple-400 to-amber-300 text-slate-950 font-bold text-xs sm:text-sm shadow-xl shadow-purple-950/50 hover:brightness-110 transition cursor-pointer"
+        aria-label="Ask Mindcraft AI & Hypnotherapist"
+        className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 flex items-center justify-center gap-2.5 w-12 h-12 sm:w-auto sm:h-auto sm:px-4 sm:py-3 rounded-full bg-gradient-to-r from-cyan-400 via-purple-400 to-amber-300 text-slate-950 font-bold text-xs sm:text-sm shadow-xl shadow-black/60 hover:brightness-110 transition cursor-pointer"
       >
-        <div className="relative">
+        <div className="relative flex items-center justify-center">
           <MessageCircle className="w-5 h-5" />
-          <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-slate-950" />
+          <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-slate-950" />
         </div>
-        <span>Ask Hypnotherapist</span>
+        <span className="hidden sm:inline whitespace-nowrap">Ask Mindcraft AI</span>
       </button>
 
+      {/* Responsive 1-on-1 Chat Window */}
       {isOpen && (
-        <div className="fixed bottom-20 right-4 sm:right-5 z-50 w-[calc(100vw-2rem)] sm:w-[370px] rounded-2xl bg-[#0b1024] border border-purple-400/35 shadow-2xl shadow-black/80 overflow-hidden flex flex-col max-h-[75vh]">
-          <div className="px-4 py-3.5 bg-gradient-to-r from-[#111836] to-[#1a1336] border-b border-white/10 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="relative">
+        <div className="fixed inset-x-3 bottom-20 sm:inset-x-auto sm:right-5 z-50 sm:w-[380px] rounded-2xl bg-[#0b1024] border border-purple-400/35 shadow-2xl shadow-black/90 overflow-hidden flex flex-col max-h-[72dvh]">
+          <div className="px-4 py-3 bg-gradient-to-r from-[#111836] to-[#1a1336] border-b border-white/10 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="relative shrink-0">
                 <img
                   src="/logo.png"
                   alt="Mindcraft"
@@ -137,29 +222,34 @@ export default function TherapistChat() {
                 />
                 <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-[#0b1024]" />
               </div>
-              <div>
-                <h4 className="text-sm font-bold text-white leading-tight">
-                  Mindcraft 1-on-1 Desk
+              <div className="min-w-0">
+                <h4 className="text-sm font-bold text-white leading-tight flex items-center gap-1.5 truncate">
+                  <span>Mindcraft AI & Desk</span>
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 </h4>
-                <span className="text-[11px] text-emerald-300">
-                  ● Private Consultation Chat
+                <span className="text-[11px] text-emerald-300 block truncate">
+                  ● Instant AI + Practitioner Support
                 </span>
               </div>
             </div>
 
             <button
               onClick={() => setIsOpen(false)}
-              className="text-slate-400 hover:text-white p-1 cursor-pointer"
+              className="text-slate-400 hover:text-white p-1.5 cursor-pointer shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
           {!chatId ? (
-            <form onSubmit={handleStartChat} className="p-4 space-y-3 text-sm">
+            <form
+              onSubmit={handleStartChat}
+              className="p-4 space-y-3 text-sm overflow-y-auto"
+            >
               <p className="text-xs text-slate-300 leading-relaxed">
-                Have a question about hypnotherapy, upcoming batches, or a personal
-                concern? Start a private 1-on-1 message directly with our practitioner.
+                Ask anything about hypnotherapy, our batches, or private 1-on-1
+                sessions. Our AI assistant replies instantly and forwards personal
+                requests to our lead hypnotherapist.
               </p>
 
               <div>
@@ -199,7 +289,7 @@ export default function TherapistChat() {
                 <textarea
                   rows={3}
                   required
-                  placeholder="Type your message here..."
+                  placeholder="e.g. Why did you start Mindcraft? Or how do 1-on-1 sessions work?"
                   value={firstMessage}
                   onChange={(e) => setFirstMessage(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-amber-400"
@@ -211,34 +301,40 @@ export default function TherapistChat() {
                 disabled={sending}
                 className="w-full py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-cyan-400 via-purple-400 to-amber-300 text-slate-950 hover:brightness-110 transition cursor-pointer"
               >
-                {sending ? 'Connecting...' : 'Start Private Chat'}
+                {sending ? 'Connecting...' : 'Ask Now'}
               </button>
             </form>
           ) : (
             <>
-              <div className="p-4 space-y-3 overflow-y-auto flex-1 min-h-[240px] max-h-[340px]">
+              <div className="p-4 space-y-3 overflow-y-auto flex-1 min-h-[200px]">
                 <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] text-slate-300 text-center">
-                  Connected as <strong className="text-cyan-300">{visitorName}</strong>.
-                  Your conversation is private.
+                  Chatting as <strong className="text-cyan-300">{visitorName}</strong>
                 </div>
 
                 {messages.map((msg) => {
                   const isVisitor = msg.sender === 'visitor';
+                  const isAI = msg.sender === 'ai';
                   return (
                     <div
                       key={msg.id}
                       className={`flex ${isVisitor ? 'justify-end' : 'justify-start'}`}
                     >
                       <div
-                        className={`max-w-[82%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed ${
+                        className={`max-w-[85%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed break-words ${
                           isVisitor
                             ? 'bg-gradient-to-r from-cyan-500 to-purple-500 text-slate-950 font-medium rounded-br-sm'
-                            : 'bg-white/10 border border-amber-400/30 text-slate-100 rounded-bl-sm'
+                            : isAI
+                            ? 'bg-white/[0.08] border border-cyan-400/30 text-slate-100 rounded-bl-sm'
+                            : 'bg-amber-500/15 border border-amber-400/40 text-slate-100 rounded-bl-sm'
                         }`}
                       >
                         {!isVisitor && (
-                          <span className="block text-[10px] font-bold text-amber-300 mb-0.5">
-                            Mindcraft Hypnotherapist
+                          <span
+                            className={`block text-[10px] font-bold mb-0.5 ${
+                              isAI ? 'text-cyan-300' : 'text-amber-300'
+                            }`}
+                          >
+                            {isAI ? 'Mindcraft AI Guide' : 'Lead Hypnotherapist'}
                           </span>
                         )}
                         {msg.text}
@@ -251,18 +347,18 @@ export default function TherapistChat() {
 
               <form
                 onSubmit={handleSendMessage}
-                className="p-3 border-t border-white/10 bg-[#080c1c] flex items-center gap-2"
+                className="p-3 border-t border-white/10 bg-[#080c1c] flex items-center gap-2 shrink-0"
               >
                 <input
                   type="text"
-                  placeholder="Write a message..."
+                  placeholder="Ask a follow-up question..."
                   value={replyText}
                   onChange={(e) => setReplyText(e.target.value)}
-                  className="flex-1 px-3.5 py-2 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-cyan-400"
+                  className="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-cyan-400"
                 />
                 <button
                   type="submit"
-                  className="p-2.5 rounded-xl bg-cyan-400 text-slate-950 hover:brightness-110 transition cursor-pointer"
+                  className="p-2.5 rounded-xl bg-cyan-400 text-slate-950 hover:brightness-110 transition cursor-pointer shrink-0"
                 >
                   <Send className="w-4 h-4" />
                 </button>

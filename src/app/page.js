@@ -39,6 +39,8 @@ import {
   Search,
   Quote,
   Sparkles,
+  Star,
+  Menu,
 } from 'lucide-react';
 
 const FALLBACK_BATCHES = [
@@ -159,11 +161,13 @@ const CARD_THEMES = {
 
 export default function HomePage() {
   const [allSessions, setAllSessions] = useState([]);
+  const [reviews, setReviews] = useState([]);
   const [selectedSession, setSelectedSession] = useState(null);
   const [formData, setFormData] = useState({ name: '', whatsapp: '', email: '' });
   const [submitting, setSubmitting] = useState(false);
   const [bookedRecord, setBookedRecord] = useState(null);
 
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isBreathing, setIsBreathing] = useState(false);
   const [breathSeconds, setBreathSeconds] = useState(0);
 
@@ -173,6 +177,13 @@ export default function HomePage() {
   const [lookupPhone, setLookupPhone] = useState('');
   const [lookupLoading, setLookupLoading] = useState(false);
   const [uncleImgSrc, setUncleImgSrc] = useState('/uncle.jpg');
+
+  // Client Rating Form State inside My Sessions
+  const [ratingTargetId, setRatingTargetId] = useState(null);
+  const [ratingStars, setRatingStars] = useState(5);
+  const [ratingComment, setRatingComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [ratedIds, setRatedIds] = useState([]);
 
   useEffect(() => {
     const q = query(collection(db, 'batches'), orderBy('createdAt', 'desc'));
@@ -186,7 +197,22 @@ export default function HomePage() {
         setAllSessions([]);
       }
     );
-    return () => unsub();
+
+    const revQ = query(collection(db, 'reviews'), orderBy('createdAt', 'desc'));
+    const unsubRev = onSnapshot(
+      revQ,
+      (snapshot) => {
+        setReviews(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => {
+        setReviews([]);
+      }
+    );
+
+    return () => {
+      unsub();
+      unsubRev();
+    };
   }, []);
 
   useEffect(() => {
@@ -196,6 +222,14 @@ export default function HomePage() {
         setEnrolledList(JSON.parse(saved));
       } catch {
         setEnrolledList([]);
+      }
+    }
+    const savedRated = localStorage.getItem('mindcraft_rated_ids');
+    if (savedRated) {
+      try {
+        setRatedIds(JSON.parse(savedRated));
+      } catch {
+        setRatedIds([]);
       }
     }
   }, []);
@@ -294,6 +328,45 @@ export default function HomePage() {
     setLookupLoading(false);
   };
 
+  const handleSubmitReview = async (e, enrollment) => {
+    e.preventDefault();
+    if (!ratingComment.trim()) return;
+    setSubmittingReview(true);
+    try {
+      await addDoc(collection(db, 'reviews'), {
+        batchId: enrollment.batchId || '',
+        sessionTitle: enrollment.sessionTitle || enrollment.title,
+        studentName: enrollment.studentName || 'Verified Participant',
+        rating: Number(ratingStars),
+        comment: ratingComment.trim(),
+        createdAt: serverTimestamp(),
+      });
+
+      const updatedRated = [...ratedIds, enrollment.id];
+      setRatedIds(updatedRated);
+      localStorage.setItem('mindcraft_rated_ids', JSON.stringify(updatedRated));
+      setRatingTargetId(null);
+      setRatingComment('');
+      setRatingStars(5);
+    } catch (err) {
+      alert('Could not submit rating: ' + err.message);
+    }
+    setSubmittingReview(false);
+  };
+
+  const getSessionRatingBadge = (session) => {
+    const matched = reviews.filter(
+      (r) =>
+        r.batchId === session.id ||
+        (r.sessionTitle || '').toLowerCase() === (session.title || '').toLowerCase()
+    );
+    if (matched.length === 0) return null;
+    const avg = (
+      matched.reduce((s, r) => s + (Number(r.rating) || 0), 0) / matched.length
+    ).toFixed(1);
+    return { avg, count: matched.length };
+  };
+
   const renderAccentIcon = (accent) => {
     if (accent === 'amber') return <Flame className="w-4 h-4" />;
     if (accent === 'violet') return <Rocket className="w-4 h-4" />;
@@ -308,6 +381,14 @@ export default function HomePage() {
   const displayedPrivateTopics =
     livePrivateTopics.length > 0 ? livePrivateTopics : FALLBACK_PRIVATE_TOPICS;
 
+  const overallAvg =
+    reviews.length > 0
+      ? (
+          reviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) / reviews.length
+        ).toFixed(1)
+      : null;
+  const overallPct = overallAvg ? Math.round((Number(overallAvg) / 5) * 100) : null;
+
   return (
     <main className="min-h-screen bg-[#060814] text-slate-100 selection:bg-purple-500/30 relative overflow-x-hidden">
       {/* Ambient Cosmic Color-Grade Glows */}
@@ -317,11 +398,11 @@ export default function HomePage() {
         <div className="absolute bottom-1/4 left-1/3 w-[480px] h-[480px] rounded-full bg-amber-500/10 blur-[140px]" />
       </div>
 
-      {/* Navbar */}
-      <nav className="sticky top-0 z-40 backdrop-blur-xl bg-[#060814]/80 border-b border-white/10">
-        <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between">
-          <a href="#" className="flex items-center gap-3 group">
-            <div className="relative w-10 h-10 rounded-xl overflow-hidden border border-cyan-400/40 bg-[#0c1226] shadow-md shadow-purple-500/20 group-hover:scale-105 transition">
+      {/* Responsive Navbar (Desktop + Mobile Menu Drawer) */}
+      <nav className="sticky top-0 z-40 backdrop-blur-xl bg-[#060814]/85 border-b border-white/10">
+        <div className="max-w-6xl mx-auto px-4 sm:px-5 h-16 flex items-center justify-between gap-2">
+          <a href="#" className="flex items-center gap-2.5 group shrink-0">
+            <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border border-cyan-400/40 bg-[#0c1226] shadow-md shadow-purple-500/20 group-hover:scale-105 transition">
               <img
                 src="/logo.png"
                 alt="Mindcraft Logo"
@@ -329,15 +410,16 @@ export default function HomePage() {
               />
             </div>
             <div>
-              <span className="text-xl font-extrabold tracking-wide bg-gradient-to-r from-cyan-300 via-purple-300 to-amber-300 bg-clip-text text-transparent block leading-none">
+              <span className="text-lg sm:text-xl font-extrabold tracking-wide bg-gradient-to-r from-cyan-300 via-purple-300 to-amber-300 bg-clip-text text-transparent block leading-none">
                 Mindcraft
               </span>
-              <span className="text-[10px] tracking-widest uppercase text-slate-400 block mt-0.5">
+              <span className="text-[9px] sm:text-[10px] tracking-widest uppercase text-slate-400 block mt-0.5">
                 Hypnotherapy
               </span>
             </div>
           </a>
 
+          {/* Desktop Navigation Links */}
           <div className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300">
             <a href="#batches" className="hover:text-cyan-300 transition">
               Group Batches
@@ -348,15 +430,21 @@ export default function HomePage() {
             <a href="#story" className="hover:text-amber-300 transition">
               Our Story
             </a>
+            {reviews.length > 0 && (
+              <a href="#reviews" className="hover:text-amber-300 transition">
+                Reviews
+              </a>
+            )}
             <a href="#faq" className="hover:text-cyan-300 transition">
               FAQ
             </a>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          {/* Action Buttons + Mobile Menu Toggle */}
+          <div className="flex items-center gap-2">
             <button
               onClick={() => setShowMySessions(true)}
-              className="px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-200 transition cursor-pointer flex items-center gap-1.5"
+              className="px-3 py-2 rounded-full text-xs sm:text-sm font-medium bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-200 transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
             >
               <span>My Sessions</span>
               {enrolledList.length > 0 && (
@@ -368,33 +456,98 @@ export default function HomePage() {
 
             <a
               href="#batches"
-              className="px-4 py-2 rounded-full text-xs sm:text-sm font-bold bg-gradient-to-r from-cyan-400 via-purple-400 to-indigo-400 text-slate-950 hover:brightness-110 transition shadow-md shadow-purple-500/20"
+              className="hidden sm:inline-flex px-4 py-2 rounded-full text-xs sm:text-sm font-bold bg-gradient-to-r from-cyan-400 via-purple-400 to-indigo-400 text-slate-950 hover:brightness-110 transition shadow-md shadow-purple-500/20 whitespace-nowrap"
             >
               Join Batch
             </a>
+
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              aria-label="Toggle Navigation Menu"
+              className="md:hidden p-2 rounded-xl bg-white/[0.06] border border-white/15 text-slate-200 hover:text-white cursor-pointer"
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
           </div>
         </div>
+
+        {/* Mobile Slide-Down Drawer (Restores all sections & actions on phones) */}
+        {mobileMenuOpen && (
+          <div className="md:hidden bg-[#090d1f]/98 border-b border-white/10 px-5 py-4 space-y-2 backdrop-blur-xl">
+            <a
+              href="#batches"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block py-2.5 px-3 rounded-xl text-sm font-semibold text-slate-200 hover:bg-white/5 hover:text-cyan-300"
+            >
+              Group Batches
+            </a>
+            <a
+              href="#private"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block py-2.5 px-3 rounded-xl text-sm font-semibold text-slate-200 hover:bg-white/5 hover:text-purple-300"
+            >
+              Private 1-on-1 Sessions
+            </a>
+            <a
+              href="#story"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block py-2.5 px-3 rounded-xl text-sm font-semibold text-slate-200 hover:bg-white/5 hover:text-amber-300"
+            >
+              Founder&apos;s Story & Mission
+            </a>
+            {reviews.length > 0 && (
+              <a
+                href="#reviews"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block py-2.5 px-3 rounded-xl text-sm font-semibold text-slate-200 hover:bg-white/5 hover:text-amber-300"
+              >
+                Client Ratings & Reviews
+              </a>
+            )}
+            <a
+              href="#faq"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block py-2.5 px-3 rounded-xl text-sm font-semibold text-slate-200 hover:bg-white/5 hover:text-cyan-300"
+            >
+              FAQ & How It Works
+            </a>
+            <div className="pt-2 border-t border-white/10">
+              <a
+                href="#batches"
+                onClick={() => setMobileMenuOpen(false)}
+                className="w-full py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-cyan-400 via-purple-400 to-amber-300 text-slate-950 flex items-center justify-center"
+              >
+                Join Live Batch
+              </a>
+            </div>
+          </div>
+        )}
       </nav>
 
       {/* 3D Hero Section */}
-      <section className="relative overflow-hidden min-h-[88vh] flex items-center">
+      <section className="relative overflow-hidden min-h-[82dvh] flex items-center">
         <div className="absolute inset-0 z-0 opacity-95">
           <HypnoOrb isBreathing={isBreathing} />
         </div>
 
         <div className="absolute inset-0 bg-gradient-to-b from-[#060814]/20 via-[#060814]/55 to-[#060814] z-10 pointer-events-none" />
 
-        <div className="relative z-20 max-w-6xl mx-auto px-5 py-16 text-center">
-          <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-white/[0.06] border border-purple-400/35 text-cyan-200 text-xs font-medium mb-6 backdrop-blur-md">
+        <div className="relative z-20 max-w-6xl mx-auto px-4 sm:px-5 py-12 sm:py-16 text-center">
+          <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.06] border border-purple-400/35 text-cyan-200 text-[11px] sm:text-xs font-medium mb-5 backdrop-blur-md">
             <img
               src="/logo.png"
               alt="Mindcraft"
-              className="w-4 h-4 rounded-full object-cover"
+              className="w-4 h-4 rounded-full object-cover shrink-0"
             />
             <span>Guided Clinical Hypnotherapy & Subconscious Coaching</span>
+            {overallAvg && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 font-bold">
+                {overallAvg} ★ ({overallPct}% Satisfaction)
+              </span>
+            )}
           </div>
 
-          <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight leading-tight max-w-3xl mx-auto">
+          <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight leading-tight max-w-3xl mx-auto">
             <span className="bg-gradient-to-r from-cyan-300 via-sky-200 to-purple-300 bg-clip-text text-transparent">
               Rewire Your Subconscious.
             </span>{' '}
@@ -403,24 +556,24 @@ export default function HomePage() {
             </span>
           </h1>
 
-          <p className="mt-5 text-base md:text-lg text-slate-200/90 max-w-2xl mx-auto leading-relaxed">
+          <p className="mt-4 sm:mt-5 text-sm sm:text-base md:text-lg text-slate-200/90 max-w-2xl mx-auto leading-relaxed">
             Join live guided hypnotherapy batches or book confidential 1-on-1 sessions
             to quiet overthinking, restore deep sleep, and unlock calm mental clarity.
           </p>
 
           {/* Interactive 24s Guided Calm Pill */}
-          <div className="mt-7 flex justify-center">
+          <div className="mt-6 sm:mt-7 flex justify-center">
             {!isBreathing ? (
               <button
                 onClick={startGuidedCalm}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-cyan-500/15 via-purple-500/15 to-amber-500/15 hover:from-cyan-500/25 hover:to-purple-500/25 border border-cyan-400/40 text-cyan-100 text-xs sm:text-sm font-medium transition cursor-pointer backdrop-blur-md"
+                className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-full bg-gradient-to-r from-cyan-500/15 via-purple-500/15 to-amber-500/15 hover:from-cyan-500/25 hover:to-purple-500/25 border border-cyan-400/40 text-cyan-100 text-xs sm:text-sm font-medium transition cursor-pointer backdrop-blur-md"
               >
-                <Wind className="w-4 h-4 text-amber-300" />
-                Experience a 24-Second Guided Calm
+                <Wind className="w-4 h-4 text-amber-300 shrink-0" />
+                <span>Experience a 24-Second Guided Calm</span>
               </button>
             ) : (
-              <div className="inline-flex flex-col sm:flex-row items-center gap-3 px-6 py-3 rounded-2xl bg-[#0b1024]/95 border border-amber-400/50 shadow-xl shadow-purple-500/20">
-                <span className="text-sm font-semibold text-amber-300 animate-pulse">
+              <div className="inline-flex flex-col sm:flex-row items-center gap-2 sm:gap-3 px-5 py-3 rounded-2xl bg-[#0b1024]/95 border border-amber-400/50 shadow-xl shadow-purple-500/20">
+                <span className="text-xs sm:text-sm font-semibold text-amber-300 animate-pulse">
                   {getBreathInstruction()}
                 </span>
                 <div className="flex items-center gap-3">
@@ -436,16 +589,16 @@ export default function HomePage() {
             )}
           </div>
 
-          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
+          <div className="mt-7 sm:mt-8 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 max-w-md sm:max-w-none mx-auto">
             <a
               href="#batches"
-              className="w-full sm:w-auto px-7 py-3.5 rounded-full font-bold bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 text-slate-950 hover:brightness-105 transition flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/25"
+              className="w-full sm:w-auto px-7 py-3.5 rounded-full font-bold text-sm sm:text-base bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 text-slate-950 hover:brightness-105 transition flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/25 whitespace-nowrap"
             >
-              Explore Live Batches <ArrowRight className="w-4 h-4" />
+              <span>Explore Live Batches</span> <ArrowRight className="w-4 h-4" />
             </a>
             <a
               href="#private"
-              className="w-full sm:w-auto px-7 py-3.5 rounded-full font-semibold bg-white/[0.06] hover:bg-white/[0.12] border border-purple-400/35 text-white transition backdrop-blur-md"
+              className="w-full sm:w-auto px-7 py-3.5 rounded-full font-semibold text-sm sm:text-base bg-white/[0.06] hover:bg-white/[0.12] border border-purple-400/35 text-white transition backdrop-blur-md whitespace-nowrap"
             >
               Book Private 1-on-1 Session
             </a>
@@ -454,51 +607,52 @@ export default function HomePage() {
       </section>
 
       {/* Upcoming Group Batches Section */}
-      <section id="batches" className="relative z-10 max-w-6xl mx-auto px-5 py-20">
-        <div className="flex flex-col md:flex-row md:items-end justify-between mb-12">
+      <section id="batches" className="relative z-10 max-w-6xl mx-auto px-4 sm:px-5 py-16 sm:py-20">
+        <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 sm:mb-12">
           <div>
             <span className="text-amber-300 text-xs font-bold uppercase tracking-widest">
               Live Guided Cohorts
             </span>
-            <h2 className="text-3xl md:text-4xl font-extrabold mt-1 bg-gradient-to-r from-white via-cyan-100 to-purple-200 bg-clip-text text-transparent">
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold mt-1 bg-gradient-to-r from-white via-cyan-100 to-purple-200 bg-clip-text text-transparent">
               Upcoming Session Batches
             </h2>
           </div>
-          <p className="text-slate-400 text-sm mt-2 md:mt-0 max-w-md">
+          <p className="text-slate-400 text-xs sm:text-sm mt-2 md:mt-0 max-w-md">
             Enroll in a batch to unlock the private WhatsApp group link and join live
             sessions directly when they start.
           </p>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-6">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
           {displayedBatches.map((batch) => {
             const theme = CARD_THEMES[batch.accent] || CARD_THEMES.cyan;
             const soldOut = batch.seatsLeft <= 0;
+            const ratingInfo = getSessionRatingBadge(batch);
             return (
               <div
                 key={batch.id}
-                className={`rounded-2xl border p-6 flex flex-col justify-between transition duration-300 ${theme.card}`}
+                className={`rounded-2xl border p-5 sm:p-6 flex flex-col justify-between transition duration-300 ${theme.card}`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-4">
                     <div className="flex items-center gap-2">
                       <span
-                        className={`w-7 h-7 rounded-lg border flex items-center justify-center ${theme.iconBg}`}
+                        className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${theme.iconBg}`}
                       >
                         {renderAccentIcon(batch.accent)}
                       </span>
                       {batch.isLive ? (
-                        <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-400 text-slate-950 flex items-center gap-1 animate-pulse">
+                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-400 text-slate-950 flex items-center gap-1 animate-pulse">
                           <Radio className="w-3 h-3" /> LIVE NOW
                         </span>
                       ) : (
-                        <span className={`px-3 py-1 rounded-full text-xs ${theme.badge}`}>
+                        <span className={`px-2.5 py-1 rounded-full text-[11px] ${theme.badge}`}>
                           {batch.tag}
                         </span>
                       )}
                     </div>
                     <span
-                      className={`text-xs flex items-center gap-1 font-semibold ${
+                      className={`text-xs flex items-center gap-1 font-semibold whitespace-nowrap ${
                         soldOut
                           ? 'text-red-400'
                           : batch.seatsLeft <= 5
@@ -511,12 +665,24 @@ export default function HomePage() {
                     </span>
                   </div>
 
-                  <h3 className="text-xl font-bold text-white mb-2">{batch.title}</h3>
-                  <p className="text-sm text-slate-300/80 leading-relaxed mb-6">
+                  <h3 className="text-lg sm:text-xl font-bold text-white mb-2">
+                    {batch.title}
+                  </h3>
+
+                  {ratingInfo && (
+                    <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-xs font-bold mb-2">
+                      <Star className="w-3 h-3 fill-amber-300" />
+                      <span>
+                        {ratingInfo.avg} ({ratingInfo.count} reviews)
+                      </span>
+                    </div>
+                  )}
+
+                  <p className="text-xs sm:text-sm text-slate-300/80 leading-relaxed mb-5">
                     {batch.description}
                   </p>
 
-                  <div className="space-y-2.5 text-sm text-slate-200 border-t border-white/10 pt-4">
+                  <div className="space-y-2 text-xs sm:text-sm text-slate-200 border-t border-white/10 pt-4">
                     <div className="flex items-center gap-2.5">
                       <Calendar className="w-4 h-4 text-cyan-300 shrink-0" />
                       <span>{batch.date}</span>
@@ -530,17 +696,17 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                <div className="mt-6 pt-4 border-t border-white/10 flex items-center justify-between">
+                <div className="mt-6 pt-4 border-t border-white/10 flex items-center justify-between gap-3">
                   <div>
-                    <span className="text-xs text-slate-400 block">Batch Fee</span>
-                    <span className="text-2xl font-extrabold text-white">
+                    <span className="text-[11px] text-slate-400 block">Batch Fee</span>
+                    <span className="text-xl sm:text-2xl font-extrabold text-white">
                       ₹{batch.price}
                     </span>
                   </div>
                   <button
                     disabled={soldOut}
                     onClick={() => handleOpenBooking(batch)}
-                    className={`px-5 py-2.5 rounded-xl font-bold text-sm transition cursor-pointer shadow-md disabled:opacity-40 disabled:cursor-not-allowed ${theme.btn}`}
+                    className={`px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer shadow-md whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${theme.btn}`}
                   >
                     {soldOut ? 'Full' : 'Enroll Now'}
                   </button>
@@ -552,18 +718,18 @@ export default function HomePage() {
       </section>
 
       {/* Dynamic Private 1-on-1 Sessions Section */}
-      <section id="private" className="relative z-10 max-w-6xl mx-auto px-5 pb-20">
-        <div className="rounded-3xl bg-gradient-to-br from-purple-950/50 via-[#0d1228] to-amber-950/25 border border-purple-400/30 p-7 md:p-10 shadow-2xl shadow-purple-950/25">
-          <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
+      <section id="private" className="relative z-10 max-w-6xl mx-auto px-4 sm:px-5 pb-16 sm:pb-20">
+        <div className="rounded-3xl bg-gradient-to-br from-purple-950/50 via-[#0d1228] to-amber-950/25 border border-purple-400/30 p-5 sm:p-8 md:p-10 shadow-2xl shadow-purple-950/25">
+          <div className="flex flex-col md:flex-row md:items-end justify-between mb-7 sm:mb-8 gap-4">
             <div>
               <div className="inline-flex items-center gap-2 text-amber-300 text-xs font-bold uppercase tracking-wider mb-2">
                 <UserCheck className="w-4 h-4" /> Personalized & Confidential
               </div>
-              <h2 className="text-3xl font-extrabold text-white">
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
                 Private 1-on-1 Hypnotherapy Sessions
               </h2>
             </div>
-            <div className="flex flex-wrap gap-4 text-xs text-slate-200">
+            <div className="flex flex-wrap gap-3 sm:gap-4 text-xs text-slate-200">
               <span className="flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-cyan-300" /> 1-on-1 Confidential
               </span>
@@ -577,15 +743,16 @@ export default function HomePage() {
             className={`grid ${
               displayedPrivateTopics.length === 1
                 ? 'grid-cols-1'
-                : 'md:grid-cols-2 lg:grid-cols-3'
-            } gap-6`}
+                : 'sm:grid-cols-2 lg:grid-cols-3'
+            } gap-5 sm:gap-6`}
           >
             {displayedPrivateTopics.map((topic) => {
               const theme = CARD_THEMES[topic.accent] || CARD_THEMES.violet;
+              const ratingInfo = getSessionRatingBadge(topic);
               return (
                 <div
                   key={topic.id}
-                  className={`rounded-2xl border p-6 flex flex-col justify-between transition ${theme.card}`}
+                  className={`rounded-2xl border p-5 sm:p-6 flex flex-col justify-between transition ${theme.card}`}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-3">
@@ -599,8 +766,20 @@ export default function HomePage() {
                       )}
                     </div>
 
-                    <h3 className="text-xl font-bold text-white mb-2">{topic.title}</h3>
-                    <p className="text-sm text-slate-300/85 leading-relaxed mb-5">
+                    <h3 className="text-lg sm:text-xl font-bold text-white mb-2">
+                      {topic.title}
+                    </h3>
+
+                    {ratingInfo && (
+                      <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-xs font-bold mb-2">
+                        <Star className="w-3 h-3 fill-amber-300" />
+                        <span>
+                          {ratingInfo.avg} ({ratingInfo.count} reviews)
+                        </span>
+                      </div>
+                    )}
+
+                    <p className="text-xs sm:text-sm text-slate-300/85 leading-relaxed mb-5">
                       {topic.description}
                     </p>
 
@@ -618,16 +797,16 @@ export default function HomePage() {
                     </div>
                   </div>
 
-                  <div className="mt-6 pt-4 border-t border-white/10 flex items-center justify-between">
+                  <div className="mt-6 pt-4 border-t border-white/10 flex items-center justify-between gap-3">
                     <div>
-                      <span className="text-xs text-slate-400 block">Private Fee</span>
-                      <span className="text-2xl font-extrabold text-white">
+                      <span className="text-[11px] text-slate-400 block">Private Fee</span>
+                      <span className="text-xl sm:text-2xl font-extrabold text-white">
                         ₹{topic.price}
                       </span>
                     </div>
                     <button
                       onClick={() => handleOpenBooking(topic)}
-                      className={`px-5 py-2.5 rounded-xl font-bold text-sm transition cursor-pointer shadow-md ${theme.btn}`}
+                      className={`px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer shadow-md whitespace-nowrap ${theme.btn}`}
                     >
                       Book 1-on-1
                     </button>
@@ -640,12 +819,11 @@ export default function HomePage() {
       </section>
 
       {/* Founder's Story & Hypnotherapist Journey Section */}
-      <section id="story" className="relative z-10 max-w-6xl mx-auto px-5 pb-24">
-        <div className="rounded-3xl bg-gradient-to-br from-[#0d1329] via-[#0a0e20] to-[#130d26] border border-amber-400/25 p-8 md:p-12 shadow-2xl">
-          <div className="grid md:grid-cols-12 gap-8 md:gap-10 items-center">
-            {/* Portrait Column */}
+      <section id="story" className="relative z-10 max-w-6xl mx-auto px-4 sm:px-5 pb-16 sm:pb-20">
+        <div className="rounded-3xl bg-gradient-to-br from-[#0d1329] via-[#0a0e20] to-[#130d26] border border-amber-400/25 p-6 sm:p-8 md:p-12 shadow-2xl">
+          <div className="grid md:grid-cols-12 gap-7 md:gap-10 items-center">
             <div className="md:col-span-5 flex flex-col items-center">
-              <div className="relative w-full max-w-[300px] aspect-[4/5] rounded-3xl p-1.5 bg-gradient-to-tr from-amber-400 via-purple-500 to-cyan-400 shadow-2xl shadow-purple-950/50">
+              <div className="relative w-full max-w-[260px] sm:max-w-[300px] aspect-[4/5] rounded-3xl p-1.5 bg-gradient-to-tr from-amber-400 via-purple-500 to-cyan-400 shadow-2xl shadow-purple-950/50">
                 <div className="w-full h-full rounded-[20px] overflow-hidden bg-[#060814] relative">
                   <img
                     src={uncleImgSrc}
@@ -653,11 +831,11 @@ export default function HomePage() {
                     alt="Founder & Clinical Hypnotherapist at Mindcraft"
                     className="w-full h-full object-cover"
                   />
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#060814] via-[#060814]/80 to-transparent p-4 text-left">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300 block">
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#060814] via-[#060814]/85 to-transparent p-4 text-left">
+                    <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-amber-300 block">
                       Founder & Lead Practitioner
                     </span>
-                    <h3 className="text-lg font-extrabold text-white">
+                    <h3 className="text-base sm:text-lg font-extrabold text-white">
                       Mindcraft Clinical Hypnotherapy
                     </h3>
                   </div>
@@ -665,21 +843,20 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Narrative Story Column */}
-            <div className="md:col-span-7 space-y-5">
+            <div className="md:col-span-7 space-y-4 sm:space-y-5">
               <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 text-xs font-bold uppercase tracking-wider">
                 <Sparkles className="w-3.5 h-3.5" /> Our Story & Mission
               </div>
 
-              <h2 className="text-3xl md:text-4xl font-extrabold text-white leading-tight">
+              <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white leading-tight">
                 Why Mindcraft Was Created:{' '}
                 <span className="bg-gradient-to-r from-cyan-300 to-amber-300 bg-clip-text text-transparent">
                   Bringing Clarity to the Subconscious Mind
                 </span>
               </h2>
 
-              <blockquote className="p-4 rounded-2xl bg-white/[0.04] border-l-4 border-amber-400 text-sm md:text-base italic text-slate-200 flex gap-3">
-                <Quote className="w-6 h-6 text-amber-300 shrink-0" />
+              <blockquote className="p-4 rounded-2xl bg-white/[0.04] border-l-4 border-amber-400 text-xs sm:text-sm md:text-base italic text-slate-200 flex gap-3">
+                <Quote className="w-5 h-5 sm:w-6 sm:h-6 text-amber-300 shrink-0" />
                 <span>
                   &ldquo;Most people fight their own thoughts on the surface without ever
                   learning how to speak the calm language of their subconscious mind.
@@ -688,13 +865,13 @@ export default function HomePage() {
                 </span>
               </blockquote>
 
-              <p className="text-sm md:text-base text-slate-300 leading-relaxed">
+              <p className="text-xs sm:text-sm md:text-base text-slate-300 leading-relaxed">
                 Mindcraft began with a simple observation: countless people carry daily
                 stress, sleepless nights, self-doubt, and emotional fatigue simply because
                 no one ever taught them how to guide their own subconscious patterns.
               </p>
 
-              <p className="text-sm md:text-base text-slate-300 leading-relaxed">
+              <p className="text-xs sm:text-sm md:text-base text-slate-300 leading-relaxed">
                 Through structured live group batches and confidential 1-on-1 clinical
                 hypnotherapy sessions, every participant is first walked through the clear
                 science of how the conscious and subconscious mind cooperate—followed by
@@ -716,13 +893,60 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* Verified Client Ratings & Promotional Reviews Showcase */}
+      {reviews.length > 0 && (
+        <section id="reviews" className="relative z-10 max-w-6xl mx-auto px-4 sm:px-5 pb-16 sm:pb-20">
+          <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 sm:mb-10 gap-4">
+            <div>
+              <span className="text-amber-300 text-xs font-bold uppercase tracking-widest">
+                Verified Participant Experiences
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
+                Rated {overallAvg} / 5.0 ★ by Our Clients
+              </h2>
+            </div>
+            <div className="self-start md:self-auto px-4 py-2 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-bold">
+              {overallPct}% Overall Satisfaction Score ({reviews.length} Reviews)
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+            {reviews.slice(0, 6).map((rev) => (
+              <div
+                key={rev.id}
+                className="p-5 sm:p-6 rounded-2xl bg-white/[0.03] border border-amber-400/20 flex flex-col justify-between gap-4"
+              >
+                <div>
+                  <div className="flex items-center gap-1 text-amber-300 text-sm mb-3">
+                    {'★'.repeat(rev.rating)}
+                    {'☆'.repeat(5 - rev.rating)}
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-200 leading-relaxed italic">
+                    &ldquo;{rev.comment}&rdquo;
+                  </p>
+                </div>
+
+                <div className="border-t border-white/10 pt-3">
+                  <span className="font-bold text-sm text-white block">
+                    {rev.studentName}
+                  </span>
+                  <span className="text-xs text-cyan-300">{rev.sessionTitle}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* FAQ Accordion Section */}
-      <section id="faq" className="relative z-10 max-w-4xl mx-auto px-5 pb-24">
-        <div className="text-center mb-10">
+      <section id="faq" className="relative z-10 max-w-4xl mx-auto px-4 sm:px-5 pb-20 sm:pb-24">
+        <div className="text-center mb-8 sm:mb-10">
           <span className="text-purple-300 text-xs font-bold uppercase tracking-wider">
             Common Questions
           </span>
-          <h2 className="text-3xl font-extrabold mt-1">Understanding Hypnotherapy</h2>
+          <h2 className="text-2xl sm:text-3xl font-extrabold mt-1">
+            Understanding Hypnotherapy
+          </h2>
         </div>
 
         <div className="space-y-3">
@@ -735,7 +959,7 @@ export default function HomePage() {
               >
                 <button
                   onClick={() => setOpenFaq(isOpen ? -1 : idx)}
-                  className="w-full px-6 py-4 text-left flex items-center justify-between gap-4 font-semibold text-sm sm:text-base text-white cursor-pointer"
+                  className="w-full px-5 sm:px-6 py-4 text-left flex items-center justify-between gap-4 font-semibold text-sm sm:text-base text-white cursor-pointer"
                 >
                   <span>{faq.question}</span>
                   <ChevronDown
@@ -745,7 +969,7 @@ export default function HomePage() {
                   />
                 </button>
                 {isOpen && (
-                  <div className="px-6 pb-5 text-sm text-slate-300 leading-relaxed border-t border-white/5 pt-3">
+                  <div className="px-5 sm:px-6 pb-5 text-xs sm:text-sm text-slate-300 leading-relaxed border-t border-white/5 pt-3">
                     {faq.answer}
                   </div>
                 )}
@@ -755,8 +979,8 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Branded Footer with Legal & Policy Links */}
-      <footer className="relative z-10 border-t border-white/10 bg-[#050711] py-12 px-5">
+      {/* Branded Footer with Bottom Clearance for Floating Chat Icon */}
+      <footer className="relative z-10 border-t border-white/10 bg-[#050711] pt-10 pb-24 sm:py-12 px-4 sm:px-5">
         <div className="max-w-6xl mx-auto space-y-6">
           <div className="flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -775,7 +999,7 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-6 text-xs font-medium text-slate-300">
+            <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-6 text-xs font-medium text-slate-300">
               <Link href="/terms" className="hover:text-amber-300 transition">
                 Terms & Conditions
               </Link>
@@ -798,10 +1022,10 @@ export default function HomePage() {
         </div>
       </footer>
 
-      {/* Enrollment Modal */}
+      {/* Responsive Enrollment Modal */}
       {selectedSession && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-[#0b1024] border border-purple-400/30 rounded-2xl max-w-md w-full p-6 relative shadow-2xl shadow-purple-950/40">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-[#0b1024] border border-purple-400/30 rounded-2xl max-w-md w-full p-5 sm:p-6 relative shadow-2xl shadow-purple-950/40 max-h-[88dvh] overflow-y-auto">
             <button
               onClick={() => setSelectedSession(null)}
               className="absolute top-4 right-4 text-slate-400 hover:text-white cursor-pointer"
@@ -811,11 +1035,11 @@ export default function HomePage() {
 
             {!bookedRecord ? (
               <>
-                <div className="flex items-center gap-3 mb-3">
+                <div className="flex items-center gap-3 mb-3 pr-6">
                   <img
                     src="/logo.png"
                     alt="Mindcraft"
-                    className="w-10 h-10 rounded-xl object-cover border border-cyan-400/30"
+                    className="w-10 h-10 rounded-xl object-cover border border-cyan-400/30 shrink-0"
                   />
                   <div>
                     <span className="text-[11px] text-amber-300 font-bold uppercase tracking-wider block">
@@ -823,7 +1047,7 @@ export default function HomePage() {
                         ? 'Private 1-on-1 Booking'
                         : 'Batch Enrollment'}
                     </span>
-                    <h3 className="text-lg font-bold text-white leading-snug">
+                    <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
                       {selectedSession.title}
                     </h3>
                   </div>
@@ -834,7 +1058,7 @@ export default function HomePage() {
                   <strong className="text-cyan-300">₹{selectedSession.price}</strong>
                 </p>
 
-                <form onSubmit={handleConfirmBooking} className="mt-5 space-y-4">
+                <form onSubmit={handleConfirmBooking} className="mt-4 space-y-3.5">
                   <div>
                     <label className="block text-xs text-slate-300 mb-1">Full Name</label>
                     <input
@@ -960,10 +1184,10 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* My Sessions Portal Modal */}
+      {/* Responsive My Sessions Portal Modal (With Post-Session Rating Form) */}
       {showMySessions && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-[#0b1024] border border-cyan-400/30 rounded-2xl max-w-lg w-full p-6 relative max-h-[85vh] overflow-y-auto shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-[#0b1024] border border-cyan-400/30 rounded-2xl max-w-lg w-full p-5 sm:p-6 relative max-h-[88dvh] overflow-y-auto shadow-2xl">
             <button
               onClick={() => setShowMySessions(false)}
               className="absolute top-4 right-4 text-slate-400 hover:text-white cursor-pointer"
@@ -971,17 +1195,19 @@ export default function HomePage() {
               <X className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 pr-6">
               <img
                 src="/logo.png"
                 alt="Mindcraft"
-                className="w-9 h-9 rounded-xl object-cover border border-cyan-400/30"
+                className="w-9 h-9 rounded-xl object-cover border border-cyan-400/30 shrink-0"
               />
               <div>
                 <span className="text-[11px] text-cyan-300 font-bold uppercase tracking-wider block">
                   Student Access Portal
                 </span>
-                <h3 className="text-xl font-bold text-white">My Enrolled Sessions</h3>
+                <h3 className="text-lg sm:text-xl font-bold text-white">
+                  My Enrolled Sessions
+                </h3>
               </div>
             </div>
 
@@ -991,12 +1217,12 @@ export default function HomePage() {
                 placeholder="Enter registered WhatsApp number..."
                 value={lookupPhone}
                 onChange={(e) => setLookupPhone(e.target.value)}
-                className="flex-1 px-3.5 py-2 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-cyan-400"
+                className="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-cyan-400"
               />
               <button
                 type="submit"
                 disabled={lookupLoading}
-                className="px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-1 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-1 cursor-pointer shrink-0"
               >
                 <Search className="w-3.5 h-3.5" />
                 {lookupLoading ? '...' : 'Find'}
@@ -1010,53 +1236,124 @@ export default function HomePage() {
               </div>
             ) : (
               <div className="mt-5 space-y-4">
-                {enrolledList.map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-3"
-                  >
-                    <div>
-                      <h4 className="font-bold text-white">
-                        {item.sessionTitle || item.title}
-                      </h4>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        {item.date} • {item.time}
-                      </p>
-                    </div>
-
+                {enrolledList.map((item) => {
+                  const alreadyRated = ratedIds.includes(item.id);
+                  const isRatingThis = ratingTargetId === item.id;
+                  return (
                     <div
-                      className={`grid ${
-                        item.whatsappGroupLink ? 'grid-cols-2' : 'grid-cols-1'
-                      } gap-2.5 pt-1`}
+                      key={item.id}
+                      className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-3"
                     >
-                      {item.whatsappGroupLink && (
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h4 className="font-bold text-sm sm:text-base text-white">
+                            {item.sessionTitle || item.title}
+                          </h4>
+                          <p className="text-xs text-slate-400 mt-0.5">
+                            {item.date} • {item.time}
+                          </p>
+                        </div>
+
+                        {alreadyRated ? (
+                          <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold shrink-0">
+                            ★ Rated
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => {
+                              setRatingTargetId(isRatingThis ? null : item.id);
+                              setRatingStars(5);
+                              setRatingComment('');
+                            }}
+                            className="px-2.5 py-1 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                          >
+                            <Star className="w-3 h-3" /> Rate
+                          </button>
+                        )}
+                      </div>
+
+                      <div
+                        className={`grid ${
+                          item.whatsappGroupLink ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
+                        } gap-2.5 pt-1`}
+                      >
+                        {item.whatsappGroupLink && (
+                          <a
+                            href={item.whatsappGroupLink}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="py-2.5 px-3 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-emerald-500/30 transition"
+                          >
+                            <MessageCircle className="w-4 h-4" /> WhatsApp Group
+                          </a>
+                        )}
                         <a
-                          href={item.whatsappGroupLink}
+                          href={item.liveMeetLink}
                           target="_blank"
                           rel="noreferrer"
-                          className="py-2.5 px-3 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-emerald-500/30 transition"
+                          className="py-2.5 px-3 rounded-lg bg-gradient-to-r from-cyan-400 to-amber-300 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 hover:brightness-110 transition"
                         >
-                          <MessageCircle className="w-4 h-4" /> WhatsApp Group
+                          <Video className="w-4 h-4" /> Join Live Session
                         </a>
+                      </div>
+
+                      {isRatingThis && !alreadyRated && (
+                        <form
+                          onSubmit={(e) => handleSubmitReview(e, item)}
+                          className="pt-3 border-t border-white/10 space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs text-slate-300 font-semibold">
+                              Rate your session:
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {[1, 2, 3, 4, 5].map((star) => (
+                                <button
+                                  type="button"
+                                  key={star}
+                                  onClick={() => setRatingStars(star)}
+                                  className="cursor-pointer p-0.5"
+                                >
+                                  <Star
+                                    className={`w-5 h-5 ${
+                                      star <= ratingStars
+                                        ? 'text-amber-300 fill-amber-300'
+                                        : 'text-slate-600'
+                                    }`}
+                                  />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <textarea
+                            rows={2}
+                            required
+                            placeholder="Share how this session helped you..."
+                            value={ratingComment}
+                            onChange={(e) => setRatingComment(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/15 text-xs focus:outline-none focus:border-amber-400"
+                          />
+
+                          <button
+                            type="submit"
+                            disabled={submittingReview}
+                            className="w-full py-2 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer"
+                          >
+                            {submittingReview ? 'Submitting...' : 'Submit Rating'}
+                          </button>
+                        </form>
                       )}
-                      <a
-                        href={item.liveMeetLink}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="py-2.5 px-3 rounded-lg bg-gradient-to-r from-cyan-400 to-amber-300 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 hover:brightness-110 transition"
-                      >
-                        <Video className="w-4 h-4" /> Join Live Session
-                      </a>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* Floating 1-on-1 Chat with Hypnotherapist */}
+      {/* Floating 1-on-1 Chat with Mindcraft AI & Hypnotherapist */}
       <TherapistChat />
     </main>
   );

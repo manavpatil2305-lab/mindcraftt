@@ -17,6 +17,7 @@ import {
   serverTimestamp,
   query,
   orderBy,
+  getDocs,
 } from 'firebase/firestore';
 import {
   Plus,
@@ -31,6 +32,9 @@ import {
   Clock,
   ExternalLink,
   CheckCircle2,
+  Send,
+  Star,
+  ChevronLeft,
 } from 'lucide-react';
 
 export default function AdminDashboard() {
@@ -43,10 +47,16 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('sessions');
   const [sessions, setSessions] = useState([]);
   const [enrollments, setEnrollments] = useState([]);
+  const [reviews, setReviews] = useState([]);
   const [saving, setSaving] = useState(false);
 
+  const [chats, setChats] = useState([]);
+  const [selectedChat, setSelectedChat] = useState(null);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [adminReply, setAdminReply] = useState('');
+
   const [newSession, setNewSession] = useState({
-    sessionType: 'group', // 'group' or 'one-on-one'
+    sessionType: 'group',
     title: '',
     tag: 'Live Batch',
     accent: 'cyan',
@@ -87,11 +97,97 @@ export default function AdminDashboard() {
       setEnrollments(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
     });
 
+    const chatsQuery = query(
+      collection(db, 'chats'),
+      orderBy('updatedAt', 'desc')
+    );
+    const unsubChats = onSnapshot(chatsQuery, (snapshot) => {
+      setChats(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+    });
+
+    const reviewsQuery = query(
+      collection(db, 'reviews'),
+      orderBy('createdAt', 'desc')
+    );
+    const unsubReviews = onSnapshot(reviewsQuery, (snapshot) => {
+      setReviews(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+    });
+
     return () => {
       unsubBatches();
       unsubEnroll();
+      unsubChats();
+      unsubReviews();
     };
   }, [user]);
+
+  useEffect(() => {
+    if (!selectedChat) {
+      setChatMessages([]);
+      return;
+    }
+
+    const msgQuery = query(
+      collection(db, 'chats', selectedChat.id, 'messages'),
+      orderBy('createdAt', 'asc')
+    );
+    const unsubMsgs = onSnapshot(msgQuery, (snapshot) => {
+      setChatMessages(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+    });
+
+    return () => unsubMsgs();
+  }, [selectedChat]);
+
+  const handleOpenChat = async (chat) => {
+    setSelectedChat(chat);
+    if (chat.unreadByAdmin) {
+      try {
+        await updateDoc(doc(db, 'chats', chat.id), { unreadByAdmin: false });
+      } catch {
+        // Ignore
+      }
+    }
+  };
+
+  const handleDeleteChat = async (chatId, e) => {
+    if (e) e.stopPropagation();
+    if (!confirm('Delete this 1-on-1 chat conversation permanently?')) return;
+    try {
+      const msgsSnap = await getDocs(collection(db, 'chats', chatId, 'messages'));
+      for (const m of msgsSnap.docs) {
+        await deleteDoc(doc(db, 'chats', chatId, 'messages', m.id));
+      }
+      await deleteDoc(doc(db, 'chats', chatId));
+      if (selectedChat?.id === chatId) {
+        setSelectedChat(null);
+      }
+    } catch (err) {
+      alert('Error deleting chat: ' + err.message);
+    }
+  };
+
+  const handleSendAdminReply = async (e) => {
+    e.preventDefault();
+    if (!adminReply.trim() || !selectedChat) return;
+    const text = adminReply.trim();
+    setAdminReply('');
+
+    try {
+      await addDoc(collection(db, 'chats', selectedChat.id, 'messages'), {
+        sender: 'therapist',
+        text,
+        createdAt: serverTimestamp(),
+      });
+
+      await updateDoc(doc(db, 'chats', selectedChat.id), {
+        lastMessage: `Therapist: ${text}`,
+        unreadByAdmin: false,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      alert('Reply failed: ' + err.message);
+    }
+  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -179,6 +275,24 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleDeleteEnrollment = async (id) => {
+    if (!confirm('Remove this enrollment record and deduct from revenue?')) return;
+    try {
+      await deleteDoc(doc(db, 'enrollments', id));
+    } catch (err) {
+      alert('Error deleting booking: ' + err.message);
+    }
+  };
+
+  const handleDeleteReview = async (id) => {
+    if (!confirm('Delete this client review?')) return;
+    try {
+      await deleteDoc(doc(db, 'reviews', id));
+    } catch (err) {
+      alert('Error deleting review: ' + err.message);
+    }
+  };
+
   if (authLoading) {
     return (
       <div className="min-h-screen bg-[#060814] flex items-center justify-center text-cyan-300 text-sm">
@@ -190,7 +304,7 @@ export default function AdminDashboard() {
   if (!user) {
     return (
       <div className="min-h-screen bg-[#060814] text-slate-100 flex items-center justify-center p-4">
-        <div className="max-w-md w-full rounded-3xl bg-[#0b1024] border border-purple-400/30 p-8 shadow-2xl">
+        <div className="max-w-md w-full rounded-3xl bg-[#0b1024] border border-purple-400/30 p-6 sm:p-8 shadow-2xl">
           <div className="flex flex-col items-center text-center mb-6">
             <img
               src="/logo.png"
@@ -254,111 +368,192 @@ export default function AdminDashboard() {
     );
   }
 
+  const totalRevenue = enrollments.reduce(
+    (sum, item) => sum + (Number(item.price) || 0),
+    0
+  );
   const groupCount = sessions.filter((s) => s.sessionType !== 'one-on-one').length;
   const oneOnOneCount = sessions.filter((s) => s.sessionType === 'one-on-one').length;
+  const unreadChatsCount = chats.filter((c) => c.unreadByAdmin).length;
+
+  const avgRating =
+    reviews.length > 0
+      ? (
+          reviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) /
+          reviews.length
+        ).toFixed(1)
+      : '0.0';
+  const ratingPercentage =
+    reviews.length > 0 ? Math.round((Number(avgRating) / 5) * 100) : 0;
+
+  const batchRatingStats = sessions.map((session) => {
+    const sessionReviews = reviews.filter(
+      (r) =>
+        r.batchId === session.id ||
+        (r.sessionTitle || '').toLowerCase() === (session.title || '').toLowerCase()
+    );
+    const count = sessionReviews.length;
+    const avg =
+      count > 0
+        ? (
+            sessionReviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) / count
+          ).toFixed(1)
+        : null;
+    const pct = avg ? Math.round((Number(avg) / 5) * 100) : 0;
+    return { ...session, reviewCount: count, avg, pct };
+  });
 
   return (
     <div className="min-h-screen bg-[#060814] text-slate-100 pb-20">
-      {/* Top Bar */}
+      {/* Responsive Top Bar */}
       <header className="sticky top-0 z-30 bg-[#060814]/90 backdrop-blur-xl border-b border-white/10">
-        <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-5 h-16 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/logo.png"
               alt="Mindcraft"
-              className="w-9 h-9 rounded-xl object-cover border border-amber-400/40"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-cover border border-amber-400/40 shrink-0"
             />
-            <div>
-              <span className="font-extrabold text-white block leading-none">
+            <div className="min-w-0">
+              <span className="font-extrabold text-sm sm:text-base text-white block leading-none truncate">
                 Mindcraft Admin
               </span>
-              <span className="text-[11px] text-emerald-400">
-                ● Connected to Live Database
+              <span className="text-[10px] sm:text-[11px] text-emerald-400 block truncate mt-0.5">
+                ● Live Database & AI Desk
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 shrink-0">
             <a
               href="/"
               target="_blank"
-              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs flex items-center gap-1.5 text-slate-300"
+              className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs flex items-center gap-1 text-slate-300 whitespace-nowrap"
             >
-              View Site <ExternalLink className="w-3.5 h-3.5" />
+              <span>View Site</span> <ExternalLink className="w-3.5 h-3.5" />
             </a>
             <button
               onClick={() => signOut(auth)}
-              className="px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-400/30 text-red-300 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+              className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-400/30 text-red-300 text-xs font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
-              <LogOut className="w-3.5 h-3.5" /> Logout
+              <LogOut className="w-3.5 h-3.5" /> <span>Logout</span>
             </button>
           </div>
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-5 pt-8">
-        {/* Stats Row */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/10">
+      <main className="max-w-6xl mx-auto px-4 sm:px-5 pt-6 sm:pt-8">
+        {/* Top KPI Stats Row */}
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 mb-6 sm:mb-8">
+          <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-emerald-500/15 to-[#0b1024] border border-emerald-400/30 col-span-2 lg:col-span-1">
+            <span className="text-xs text-emerald-300 font-semibold">
+              Total Revenue
+            </span>
+            <div className="text-2xl font-extrabold text-white mt-1">
+              ₹{totalRevenue.toLocaleString('en-IN')}
+            </div>
+            <span className="text-[11px] text-slate-400">
+              From {enrollments.length} bookings
+            </span>
+          </div>
+
+          <div className="p-4 sm:p-5 rounded-2xl bg-white/[0.03] border border-white/10">
             <span className="text-xs text-slate-400">Group Batches</span>
-            <div className="text-2xl font-extrabold text-cyan-300 mt-1">
+            <div className="text-xl sm:text-2xl font-extrabold text-cyan-300 mt-1">
               {groupCount}
             </div>
           </div>
-          <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/10">
+
+          <div className="p-4 sm:p-5 rounded-2xl bg-white/[0.03] border border-white/10">
             <span className="text-xs text-slate-400">1-on-1 Topics</span>
-            <div className="text-2xl font-extrabold text-purple-300 mt-1">
+            <div className="text-xl sm:text-2xl font-extrabold text-purple-300 mt-1">
               {oneOnOneCount}
             </div>
           </div>
-          <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/10">
-            <span className="text-xs text-slate-400">Total Bookings</span>
-            <div className="text-2xl font-extrabold text-amber-300 mt-1">
-              {enrollments.length}
+
+          <div className="p-4 sm:p-5 rounded-2xl bg-white/[0.03] border border-white/10">
+            <span className="text-xs text-slate-400">Avg Rating</span>
+            <div className="text-xl sm:text-2xl font-extrabold text-amber-300 mt-1 flex items-center gap-1.5">
+              <span>{avgRating} ★</span>
+              {reviews.length > 0 && (
+                <span className="text-xs font-bold text-emerald-300">
+                  ({ratingPercentage}%)
+                </span>
+              )}
             </div>
           </div>
-          <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/10">
-            <span className="text-xs text-slate-400">Live Sessions</span>
-            <div className="text-2xl font-extrabold text-emerald-400 mt-1">
-              {sessions.filter((b) => b.isLive).length}
+
+          <div className="p-4 sm:p-5 rounded-2xl bg-white/[0.03] border border-white/10">
+            <span className="text-xs text-slate-400">1-on-1 Chats</span>
+            <div className="text-xl sm:text-2xl font-extrabold text-sky-300 mt-1">
+              {chats.length}
             </div>
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex flex-wrap gap-3 mb-8 border-b border-white/10 pb-4">
+        {/* Horizontally Scrollable Navigation Tabs on Mobile */}
+        <div className="flex overflow-x-auto gap-2.5 mb-8 border-b border-white/10 pb-4">
           <button
             onClick={() => setActiveTab('sessions')}
-            className={`px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'sessions'
                 ? 'bg-gradient-to-r from-cyan-400 to-purple-400 text-slate-950'
                 : 'bg-white/5 text-slate-300 hover:bg-white/10'
             }`}
           >
-            Manage Batches & 1-on-1 Topics ({sessions.length})
+            Batches & 1-on-1 ({sessions.length})
           </button>
+
           <button
             onClick={() => setActiveTab('students')}
-            className={`px-4 py-2 rounded-xl text-sm font-bold transition cursor-pointer ${
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'students'
                 ? 'bg-gradient-to-r from-amber-400 to-cyan-400 text-slate-950'
                 : 'bg-white/5 text-slate-300 hover:bg-white/10'
             }`}
           >
-            Enrolled Students & 1-on-1s ({enrollments.length})
+            Enrollments ({enrollments.length})
+          </button>
+
+          <button
+            onClick={() => setActiveTab('chats')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer flex items-center gap-2 whitespace-nowrap shrink-0 ${
+              activeTab === 'chats'
+                ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950'
+                : 'bg-white/5 text-slate-300 hover:bg-white/10'
+            }`}
+          >
+            <MessageCircle className="w-4 h-4" />
+            <span>1-on-1 Chats ({chats.length})</span>
+            {unreadChatsCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] bg-red-500 text-white font-extrabold">
+                {unreadChatsCount} New
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setActiveTab('reviews')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              activeTab === 'reviews'
+                ? 'bg-gradient-to-r from-amber-300 to-purple-400 text-slate-950'
+                : 'bg-white/5 text-slate-300 hover:bg-white/10'
+            }`}
+          >
+            <Star className="w-4 h-4" />
+            <span>Ratings ({reviews.length})</span>
           </button>
         </div>
 
-        {activeTab === 'sessions' ? (
-          <div className="grid lg:grid-cols-5 gap-8">
-            {/* Create New Group Batch OR 1-on-1 Topic Form */}
+        {/* TAB 1: MANAGE BATCHES & 1-ON-1 SESSIONS */}
+        {activeTab === 'sessions' && (
+          <div className="grid lg:grid-cols-5 gap-6 sm:gap-8">
             <div className="lg:col-span-2">
-              <div className="rounded-2xl bg-[#0b1024] border border-cyan-400/25 p-6">
-                <h2 className="text-lg font-extrabold text-white flex items-center gap-2 mb-4">
+              <div className="rounded-2xl bg-[#0b1024] border border-cyan-400/25 p-5 sm:p-6">
+                <h2 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-2 mb-4">
                   <Plus className="w-5 h-5 text-cyan-400" /> Publish New Session
                 </h2>
 
-                {/* Session Type Switcher */}
                 <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-white/5 border border-white/10 mb-4">
                   <button
                     type="button"
@@ -596,9 +791,8 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            {/* Active Batches & 1-on-1 Topics List */}
             <div className="lg:col-span-3 space-y-4">
-              <h2 className="text-lg font-extrabold text-white">
+              <h2 className="text-base sm:text-lg font-extrabold text-white">
                 Published Batches & 1-on-1 Sessions
               </h2>
 
@@ -613,9 +807,9 @@ export default function AdminDashboard() {
                   return (
                     <div
                       key={item.id}
-                      className="p-5 rounded-2xl bg-[#0b1024] border border-white/10 space-y-4"
+                      className="p-4 sm:p-5 rounded-2xl bg-[#0b1024] border border-white/10 space-y-4"
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
                             <span
@@ -636,7 +830,7 @@ export default function AdminDashboard() {
                               </span>
                             )}
                           </div>
-                          <h3 className="text-lg font-bold text-white mt-2">
+                          <h3 className="text-base sm:text-lg font-bold text-white mt-2">
                             {item.title}
                           </h3>
                           <p className="text-xs text-slate-400 mt-1 flex flex-wrap gap-3">
@@ -650,15 +844,18 @@ export default function AdminDashboard() {
                             </span>
                             <span className="flex items-center gap-1">
                               <Users className="w-3.5 h-3.5 text-purple-400" />
-                              {isOneOnOne ? 'Private 1-on-1' : `${item.seatsLeft} seats left`} • ₹{item.price}
+                              {isOneOnOne
+                                ? 'Private 1-on-1'
+                                : `${item.seatsLeft} seats left`}{' '}
+                              • ₹{item.price}
                             </span>
                           </p>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 self-start">
                           <button
                             onClick={() => toggleLiveStatus(item)}
-                            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                            className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
                               item.isLive
                                 ? 'bg-emerald-500 text-slate-950'
                                 : 'bg-white/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
@@ -670,10 +867,10 @@ export default function AdminDashboard() {
 
                           <button
                             onClick={() => handleDeleteSession(item.id)}
-                            className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/25 text-red-300 border border-red-400/20 cursor-pointer"
+                            className="px-3 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/30 text-red-300 border border-red-400/30 text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
                             title="Delete Session"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-3.5 h-3.5" /> Delete
                           </button>
                         </div>
                       </div>
@@ -710,10 +907,12 @@ export default function AdminDashboard() {
               )}
             </div>
           </div>
-        ) : (
-          /* Enrolled Students & 1-on-1 Requests Tab */
+        )}
+
+        {/* TAB 2: ENROLLED STUDENTS & BOOKINGS */}
+        {activeTab === 'students' && (
           <div className="space-y-4">
-            <h2 className="text-lg font-extrabold text-white">
+            <h2 className="text-base sm:text-lg font-extrabold text-white">
               Registered Students & 1-on-1 Bookings
             </h2>
 
@@ -735,34 +934,343 @@ export default function AdminDashboard() {
                           <span className="text-xs font-bold text-cyan-300 uppercase">
                             {item.sessionTitle}
                           </span>
-                          <span className="text-xs font-bold text-amber-300">
+                          <span className="text-sm font-extrabold text-emerald-300">
                             ₹{item.price}
                           </span>
                         </div>
                         <h3 className="text-base font-bold text-white mt-1 flex items-center gap-1.5">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                          {item.studentName}
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <span>{item.studentName}</span>
                         </h3>
-                        <p className="text-xs text-slate-400 mt-1">
+                        <p className="text-xs text-slate-400 mt-1 break-all">
                           WhatsApp: {item.whatsapp} • Email: {item.email}
                         </p>
                       </div>
 
-                      {cleanPhone && (
-                        <a
-                          href={`https://wa.me/${cleanPhone}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="w-full py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5"
+                      <div className="flex items-center gap-2">
+                        {cleanPhone && (
+                          <a
+                            href={`https://wa.me/${cleanPhone}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex-1 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5"
+                          >
+                            <MessageCircle className="w-4 h-4" /> WhatsApp Client
+                          </a>
+                        )}
+                        <button
+                          onClick={() => handleDeleteEnrollment(item.id)}
+                          className="px-3 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/30 text-red-300 border border-red-400/30 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                          title="Delete Booking"
                         >
-                          <MessageCircle className="w-4 h-4" /> Message Client on WhatsApp
-                        </a>
-                      )}
+                          <Trash2 className="w-3.5 h-3.5" /> Delete
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
               </div>
             )}
+          </div>
+        )}
+
+        {/* TAB 3: 1-ON-1 CLIENT CHATS INBOX (Mobile-Friendly Master/Detail View) */}
+        {activeTab === 'chats' && (
+          <div className="grid md:grid-cols-3 gap-6">
+            <div className={`space-y-3 ${selectedChat ? 'hidden md:block' : 'block'}`}>
+              <h2 className="text-base font-extrabold text-white">
+                Private Conversations
+              </h2>
+              {chats.length === 0 ? (
+                <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/10 text-xs text-slate-400">
+                  No 1-on-1 visitor chats yet. When someone messages from the website
+                  chat widget, it appears here live.
+                </div>
+              ) : (
+                chats.map((chat) => {
+                  const isSelected = selectedChat?.id === chat.id;
+                  return (
+                    <div
+                      key={chat.id}
+                      onClick={() => handleOpenChat(chat)}
+                      className={`w-full text-left p-4 rounded-2xl border transition cursor-pointer ${
+                        isSelected
+                          ? 'bg-cyan-500/15 border-cyan-400/50'
+                          : 'bg-[#0b1024] border-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-sm text-white truncate">
+                          {chat.visitorName}
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {chat.unreadByAdmin && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-400 text-slate-950 font-bold">
+                              New
+                            </span>
+                          )}
+                          <button
+                            onClick={(e) => handleDeleteChat(chat.id, e)}
+                            className="p-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/30 text-red-300 cursor-pointer"
+                            title="Delete Chat"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      {chat.visitorPhone && (
+                        <span className="text-[11px] text-cyan-300 block mt-0.5">
+                          {chat.visitorPhone}
+                        </span>
+                      )}
+                      <p className="text-xs text-slate-400 truncate mt-1.5">
+                        {chat.lastMessage}
+                      </p>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div
+              className={`md:col-span-2 rounded-2xl bg-[#0b1024] border border-white/10 flex flex-col min-h-[420px] ${
+                !selectedChat ? 'hidden md:flex' : 'flex'
+              }`}
+            >
+              {!selectedChat ? (
+                <div className="flex-1 flex items-center justify-center text-sm text-slate-400 p-6 text-center">
+                  Select a visitor on the left to read their AI & private messages, reply
+                  personally, or delete the chat.
+                </div>
+              ) : (
+                <>
+                  <div className="px-4 sm:px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <button
+                        onClick={() => setSelectedChat(null)}
+                        className="md:hidden p-1.5 rounded-lg bg-white/5 text-slate-300 hover:text-white cursor-pointer"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-white text-sm truncate">
+                          {selectedChat.visitorName}
+                        </h3>
+                        <span className="text-xs text-slate-400 block truncate">
+                          {selectedChat.visitorPhone || 'No phone provided'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {selectedChat.visitorPhone && (
+                        <a
+                          href={`https://wa.me/${selectedChat.visitorPhone.replace(
+                            /\D/g,
+                            ''
+                          )}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-bold flex items-center gap-1"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">WhatsApp</span>
+                        </a>
+                      )}
+                      <button
+                        onClick={(e) => handleDeleteChat(selectedChat.id, e)}
+                        className="px-2.5 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/30 border border-red-400/30 text-red-300 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Delete</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="p-4 sm:p-5 space-y-3 flex-1 overflow-y-auto max-h-[340px]">
+                    {chatMessages.map((msg) => {
+                      const isVisitor = msg.sender === 'visitor';
+                      const isAI = msg.sender === 'ai';
+                      return (
+                        <div
+                          key={msg.id}
+                          className={`flex ${
+                            isVisitor ? 'justify-start' : 'justify-end'
+                          }`}
+                        >
+                          <div
+                            className={`max-w-[85%] px-4 py-2.5 rounded-2xl text-xs leading-relaxed break-words ${
+                              isVisitor
+                                ? 'bg-white/10 text-slate-100'
+                                : isAI
+                                ? 'bg-cyan-500/20 border border-cyan-400/40 text-cyan-100'
+                                : 'bg-gradient-to-r from-amber-400 to-cyan-400 text-slate-950 font-semibold'
+                            }`}
+                          >
+                            <span className="block text-[10px] font-bold opacity-75 mb-0.5">
+                              {isVisitor
+                                ? selectedChat.visitorName
+                                : isAI
+                                ? 'Mindcraft AI Auto-Reply'
+                                : 'Therapist (You)'}
+                            </span>
+                            {msg.text}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <form
+                    onSubmit={handleSendAdminReply}
+                    className="p-3 sm:p-3.5 border-t border-white/10 flex items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      placeholder={`Reply to ${selectedChat.visitorName}...`}
+                      value={adminReply}
+                      onChange={(e) => setAdminReply(e.target.value)}
+                      className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-cyan-400"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
+                    >
+                      <Send className="w-3.5 h-3.5" /> Reply
+                    </button>
+                  </form>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: RATINGS & REVIEWS ANALYTICS */}
+        {activeTab === 'reviews' && (
+          <div className="space-y-8">
+            <div className="grid sm:grid-cols-3 gap-4">
+              <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-amber-500/15 to-[#0b1024] border border-amber-400/30">
+                <span className="text-xs text-amber-300 font-bold uppercase">
+                  Overall Average Rating
+                </span>
+                <div className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
+                  {avgRating} / 5.0 ★
+                </div>
+                <span className="text-xs text-slate-400">
+                  Across {reviews.length} client review(s)
+                </span>
+              </div>
+
+              <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-emerald-500/15 to-[#0b1024] border border-emerald-400/30">
+                <span className="text-xs text-emerald-300 font-bold uppercase">
+                  Total Rating Percentage
+                </span>
+                <div className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
+                  {ratingPercentage}%
+                </div>
+                <span className="text-xs text-slate-400">
+                  Client satisfaction score
+                </span>
+              </div>
+
+              <div className="p-5 sm:p-6 rounded-2xl bg-[#0b1024] border border-white/10">
+                <span className="text-xs text-cyan-300 font-bold uppercase">
+                  Homepage Promotion
+                </span>
+                <div className="text-base font-bold text-white mt-1.5">
+                  Auto-Published Live
+                </div>
+                <span className="text-xs text-slate-400">
+                  Client ratings display on batch cards & reviews section
+                </span>
+              </div>
+            </div>
+
+            {batchRatingStats.length > 0 && (
+              <div>
+                <h3 className="text-base font-extrabold text-white mb-3">
+                  Rating Breakdown by Batch / Session
+                </h3>
+                <div className="grid md:grid-cols-2 gap-4">
+                  {batchRatingStats.map((b) => (
+                    <div
+                      key={b.id}
+                      className="p-4 rounded-2xl bg-[#0b1024] border border-white/10 flex items-center justify-between gap-4"
+                    >
+                      <div>
+                        <span className="text-[11px] text-cyan-300 font-semibold uppercase">
+                          {b.sessionType === 'one-on-one' ? '1-on-1 Session' : 'Group Batch'}
+                        </span>
+                        <h4 className="font-bold text-sm text-white">{b.title}</h4>
+                        <span className="text-xs text-slate-400">
+                          {b.reviewCount} rating(s) submitted
+                        </span>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        {b.avg ? (
+                          <>
+                            <div className="text-lg font-extrabold text-amber-300">
+                              {b.avg} ★
+                            </div>
+                            <span className="text-xs font-bold text-emerald-300">
+                              {b.pct}% Score
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-xs text-slate-500">No ratings yet</span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <h3 className="text-base font-extrabold text-white mb-3">
+                All Submitted Client Reviews
+              </h3>
+              {reviews.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-white/[0.02] border border-white/10 text-center text-sm text-slate-400">
+                  No ratings submitted yet. Enrolled clients can rate their session inside
+                  &ldquo;My Sessions&rdquo; on the main website.
+                </div>
+              ) : (
+                <div className="grid md:grid-cols-2 gap-4">
+                  {reviews.map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="p-5 rounded-2xl bg-[#0b1024] border border-white/10 flex flex-col justify-between gap-3"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-amber-300">
+                            {'★'.repeat(rev.rating)}
+                            {'☆'.repeat(5 - rev.rating)} ({rev.rating}/5)
+                          </span>
+                          <button
+                            onClick={() => handleDeleteReview(rev.id)}
+                            className="p-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/30 text-red-300 cursor-pointer"
+                            title="Delete Review"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <p className="text-sm text-slate-200 mt-2 italic">
+                          &ldquo;{rev.comment}&rdquo;
+                        </p>
+                      </div>
+
+                      <div className="text-xs text-slate-400 border-t border-white/10 pt-2 flex justify-between gap-2">
+                        <strong className="text-white">{rev.studentName}</strong>
+                        <span className="truncate">{rev.sessionTitle}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </main>
