@@ -7,13 +7,12 @@ import {
   addDoc,
   doc,
   setDoc,
-  updateDoc,
   onSnapshot,
   query,
   orderBy,
   serverTimestamp,
 } from 'firebase/firestore';
-import { MessageCircle, X, Send, Phone, Sparkles } from 'lucide-react';
+import { MessageCircle, X, Send, Phone, Sparkles, RotateCcw } from 'lucide-react';
 
 function generateMindcraftAIReply(userText, visitorName) {
   const text = userText.toLowerCase();
@@ -92,8 +91,10 @@ export default function TherapistChat() {
   useEffect(() => {
     const savedId = localStorage.getItem('mindcraft_chat_id');
     const savedName = localStorage.getItem('mindcraft_chat_name');
+    const savedPhone = localStorage.getItem('mindcraft_chat_phone');
     if (savedId) setChatId(savedId);
     if (savedName) setVisitorName(savedName);
+    if (savedPhone) setVisitorPhone(savedPhone);
   }, []);
 
   useEffect(() => {
@@ -117,7 +118,13 @@ export default function TherapistChat() {
     }
   }, [messages, isOpen]);
 
-  const sendInstantAIResponse = async (targetChatId, questionText, name) => {
+  const handleResetChat = () => {
+    localStorage.removeItem('mindcraft_chat_id');
+    setChatId(null);
+    setMessages([]);
+  };
+
+  const sendInstantAIResponse = (targetChatId, questionText, name) => {
     const aiReply = generateMindcraftAIReply(questionText, name);
     setTimeout(async () => {
       try {
@@ -127,9 +134,9 @@ export default function TherapistChat() {
           createdAt: serverTimestamp(),
         });
       } catch {
-        // Ignore if chat was deleted
+        // Ignore if chat was removed
       }
-    }, 650);
+    }, 600);
   };
 
   const handleStartChat = async (e) => {
@@ -138,6 +145,7 @@ export default function TherapistChat() {
     setSending(true);
     const questionText = firstMessage.trim();
     const nameText = visitorName.trim();
+    const phoneText = visitorPhone.trim();
 
     try {
       const newChatRef = doc(collection(db, 'chats'));
@@ -145,7 +153,7 @@ export default function TherapistChat() {
 
       await setDoc(newChatRef, {
         visitorName: nameText,
-        visitorPhone: visitorPhone.trim(),
+        visitorPhone: phoneText,
         lastMessage: questionText,
         unreadByAdmin: true,
         updatedAt: serverTimestamp(),
@@ -159,6 +167,7 @@ export default function TherapistChat() {
 
       localStorage.setItem('mindcraft_chat_id', newId);
       localStorage.setItem('mindcraft_chat_name', nameText);
+      localStorage.setItem('mindcraft_chat_phone', phoneText);
       setChatId(newId);
       setFirstMessage('');
 
@@ -176,16 +185,23 @@ export default function TherapistChat() {
     setReplyText('');
 
     try {
+      // setDoc with merge recreates the chat doc if admin previously deleted it
+      await setDoc(
+        doc(db, 'chats', chatId),
+        {
+          visitorName: visitorName || 'Visitor',
+          visitorPhone: visitorPhone || '',
+          lastMessage: text,
+          unreadByAdmin: true,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+
       await addDoc(collection(db, 'chats', chatId, 'messages'), {
         sender: 'visitor',
         text,
         createdAt: serverTimestamp(),
-      });
-
-      await updateDoc(doc(db, 'chats', chatId), {
-        lastMessage: text,
-        unreadByAdmin: true,
-        updatedAt: serverTimestamp(),
       });
 
       sendInstantAIResponse(chatId, text, visitorName);
@@ -196,7 +212,6 @@ export default function TherapistChat() {
 
   return (
     <>
-      {/* Compact Circular Trigger on Mobile, Full Pill on Tablet/Desktop */}
       <button
         onClick={() => setIsOpen(!isOpen)}
         aria-label="Ask Mindcraft AI & Hypnotherapist"
@@ -209,7 +224,6 @@ export default function TherapistChat() {
         <span className="hidden sm:inline whitespace-nowrap">Ask Mindcraft AI</span>
       </button>
 
-      {/* Responsive 1-on-1 Chat Window */}
       {isOpen && (
         <div className="fixed inset-x-3 bottom-20 sm:inset-x-auto sm:right-5 z-50 sm:w-[380px] rounded-2xl bg-[#0b1024] border border-purple-400/35 shadow-2xl shadow-black/90 overflow-hidden flex flex-col max-h-[72dvh]">
           <div className="px-4 py-3 bg-gradient-to-r from-[#111836] to-[#1a1336] border-b border-white/10 flex items-center justify-between shrink-0">
@@ -233,12 +247,23 @@ export default function TherapistChat() {
               </div>
             </div>
 
-            <button
-              onClick={() => setIsOpen(false)}
-              className="text-slate-400 hover:text-white p-1.5 cursor-pointer shrink-0"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              {chatId && (
+                <button
+                  onClick={handleResetChat}
+                  title="Start a New Chat"
+                  className="text-slate-400 hover:text-cyan-300 p-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                </button>
+              )}
+              <button
+                onClick={() => setIsOpen(false)}
+                className="text-slate-400 hover:text-white p-1.5 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           {!chatId ? (
