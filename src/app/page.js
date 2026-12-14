@@ -17,7 +17,9 @@ import {
   Award,
   Video,
   MessageCircle,
-  HeartHandshake,
+  Flame,
+  Moon,
+  Rocket,
 } from 'lucide-react';
 
 const INITIAL_BATCHES = [
@@ -25,7 +27,7 @@ const INITIAL_BATCHES = [
     id: 'batch-1',
     title: 'Deep Stress & Overthinking Reset',
     tag: 'Live Soon',
-    status: 'few-seats',
+    accent: 'amber',
     date: 'Starts 20 Dec 2026',
     time: '8:00 PM – 9:15 PM IST',
     duration: '5 Days Live Batch',
@@ -38,7 +40,7 @@ const INITIAL_BATCHES = [
     id: 'batch-2',
     title: 'Restorative Sleep & Subconscious Calm',
     tag: 'Evening Batch',
-    status: 'enrolling',
+    accent: 'cyan',
     date: 'Starts 27 Dec 2026',
     time: '9:30 PM – 10:30 PM IST',
     duration: '4 Days Live Batch',
@@ -51,7 +53,7 @@ const INITIAL_BATCHES = [
     id: 'batch-3',
     title: 'Confidence, Focus & Habit Mastery',
     tag: 'New Year Special',
-    status: 'enrolling',
+    accent: 'violet',
     date: 'Starts 3 Jan 2027',
     time: '7:00 PM – 8:30 PM IST',
     duration: '7 Days Live Batch',
@@ -85,16 +87,35 @@ const FAQS = [
   },
 ];
 
+const CARD_THEMES = {
+  amber: {
+    card: 'bg-gradient-to-b from-amber-500/[0.11] via-[#0d1122] to-[#090d1c] border-amber-400/30 hover:border-amber-400/60 shadow-lg shadow-amber-950/20',
+    badge: 'bg-amber-400 text-slate-950 font-bold',
+    iconBg: 'bg-amber-400/15 text-amber-300 border-amber-400/30',
+    btn: 'bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950 hover:brightness-110',
+  },
+  cyan: {
+    card: 'bg-gradient-to-b from-cyan-500/[0.12] via-[#0b1326] to-[#090d1c] border-cyan-400/30 hover:border-cyan-400/60 shadow-lg shadow-cyan-950/20',
+    badge: 'bg-cyan-400 text-slate-950 font-bold',
+    iconBg: 'bg-cyan-400/15 text-cyan-300 border-cyan-400/30',
+    btn: 'bg-gradient-to-r from-cyan-400 to-sky-400 text-slate-950 hover:brightness-110',
+  },
+  violet: {
+    card: 'bg-gradient-to-b from-purple-500/[0.14] via-[#110e26] to-[#090d1c] border-purple-400/30 hover:border-purple-400/60 shadow-lg shadow-purple-950/25',
+    badge: 'bg-gradient-to-r from-purple-400 to-indigo-400 text-slate-950 font-bold',
+    iconBg: 'bg-purple-400/15 text-purple-300 border-purple-400/30',
+    btn: 'bg-gradient-to-r from-purple-400 to-indigo-400 text-slate-950 hover:brightness-110',
+  },
+};
+
 export default function HomePage() {
   const [selectedSession, setSelectedSession] = useState(null);
   const [formData, setFormData] = useState({ name: '', whatsapp: '', email: '' });
   const [booked, setBooked] = useState(false);
 
-  // Guided Breathing State
   const [isBreathing, setIsBreathing] = useState(false);
   const [breathSeconds, setBreathSeconds] = useState(0);
 
-  // FAQ & My Sessions Portal State
   const [openFaq, setOpenFaq] = useState(0);
   const [showMySessions, setShowMySessions] = useState(false);
   const [enrolledList, setEnrolledList] = useState([]);
@@ -124,7 +145,7 @@ export default function HomePage() {
 
   const startGuidedCalm = () => {
     setIsBreathing(true);
-    setBreathSeconds(24); // Two full 12-second calm cycles
+    setBreathSeconds(24);
   };
 
   const getBreathInstruction = () => {
@@ -158,31 +179,53 @@ export default function HomePage() {
     setBooked(true);
   };
 
-  return (
-    <main className="min-h-screen bg-[#060913] text-slate-100 selection:bg-cyan-500/30">
-      {/* Navbar */}
-      <nav className="sticky top-0 z-40 backdrop-blur-md bg-[#060913]/85 border-b border-white/10">
-        <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-cyan-400 to-indigo-500 flex items-center justify-center shadow-md shadow-cyan-500/20">
-              <Sparkles className="w-4 h-4 text-slate-950" />
-            </div>
-            <span className="text-xl font-bold tracking-wide bg-gradient-to-r from-white to-cyan-300 bg-clip-text text-transparent">
-              Mindcraft
-            </span>
-          </div>
+  const renderAccentIcon = (accent) => {
+    if (accent === 'amber') return <Flame className="w-4 h-4" />;
+    if (accent === 'violet') return <Rocket className="w-4 h-4" />;
+    return <Moon className="w-4 h-4" />;
+  };
 
-          <div className="hidden md:flex items-center gap-7 text-sm text-slate-300">
-            <a href="#batches" className="hover:text-cyan-400 transition">
+  return (
+    <main className="min-h-screen bg-[#060814] text-slate-100 selection:bg-purple-500/30 relative overflow-x-hidden">
+      {/* Ambient Cosmic Color-Grade Glows */}
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <div className="absolute -top-32 left-1/4 w-[520px] h-[520px] rounded-full bg-purple-600/15 blur-[130px]" />
+        <div className="absolute top-24 right-1/6 w-[460px] h-[460px] rounded-full bg-cyan-500/15 blur-[130px]" />
+        <div className="absolute bottom-1/4 left-1/3 w-[480px] h-[480px] rounded-full bg-amber-500/10 blur-[140px]" />
+      </div>
+
+      {/* Navbar with Logo */}
+      <nav className="sticky top-0 z-40 backdrop-blur-xl bg-[#060814]/80 border-b border-white/10">
+        <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between">
+          <a href="#" className="flex items-center gap-3 group">
+            <div className="relative w-10 h-10 rounded-xl overflow-hidden border border-cyan-400/40 bg-[#0c1226] shadow-md shadow-purple-500/20 group-hover:scale-105 transition">
+              <img
+                src="/logo.png"
+                alt="Mindcraft Logo"
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <div>
+              <span className="text-xl font-extrabold tracking-wide bg-gradient-to-r from-cyan-300 via-purple-300 to-amber-300 bg-clip-text text-transparent block leading-none">
+                Mindcraft
+              </span>
+              <span className="text-[10px] tracking-widest uppercase text-slate-400 block mt-0.5">
+                Hypnotherapy
+              </span>
+            </div>
+          </a>
+
+          <div className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300">
+            <a href="#batches" className="hover:text-cyan-300 transition">
               Group Batches
             </a>
-            <a href="#private" className="hover:text-cyan-400 transition">
+            <a href="#private" className="hover:text-purple-300 transition">
               1-on-1 Sessions
             </a>
-            <a href="#practitioner" className="hover:text-cyan-400 transition">
+            <a href="#practitioner" className="hover:text-amber-300 transition">
               Practitioner
             </a>
-            <a href="#faq" className="hover:text-cyan-400 transition">
+            <a href="#faq" className="hover:text-cyan-300 transition">
               FAQ
             </a>
           </div>
@@ -190,11 +233,11 @@ export default function HomePage() {
           <div className="flex items-center gap-2.5">
             <button
               onClick={() => setShowMySessions(true)}
-              className="px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 transition cursor-pointer flex items-center gap-1.5"
+              className="px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-200 transition cursor-pointer flex items-center gap-1.5"
             >
               <span>My Sessions</span>
               {enrolledList.length > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-cyan-400 text-slate-950 font-bold">
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-400 text-slate-950 font-bold">
                   {enrolledList.length}
                 </span>
               )}
@@ -202,7 +245,7 @@ export default function HomePage() {
 
             <a
               href="#batches"
-              className="px-4 py-2 rounded-full text-xs sm:text-sm font-semibold bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition"
+              className="px-4 py-2 rounded-full text-xs sm:text-sm font-bold bg-gradient-to-r from-cyan-400 via-purple-400 to-indigo-400 text-slate-950 hover:brightness-110 transition shadow-md shadow-purple-500/20"
             >
               Join Batch
             </a>
@@ -216,24 +259,30 @@ export default function HomePage() {
           <HypnoOrb isBreathing={isBreathing} />
         </div>
 
-        <div className="absolute inset-0 bg-gradient-to-b from-[#060913]/25 via-[#060913]/60 to-[#060913] z-10 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#060814]/20 via-[#060814]/55 to-[#060814] z-10 pointer-events-none" />
 
         <div className="relative z-20 max-w-6xl mx-auto px-5 py-16 text-center">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/5 border border-cyan-400/30 text-cyan-300 text-xs font-medium mb-6">
-            <Sparkles className="w-3.5 h-3.5" />
-            Guided Clinical Hypnotherapy & Subconscious Coaching
+          <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-white/[0.06] border border-purple-400/35 text-cyan-200 text-xs font-medium mb-6 backdrop-blur-md">
+            <img
+              src="/logo.png"
+              alt="Mindcraft"
+              className="w-4 h-4 rounded-full object-cover"
+            />
+            <span>Guided Clinical Hypnotherapy & Subconscious Coaching</span>
           </div>
 
           <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight leading-tight max-w-3xl mx-auto">
-            Rewire Your Subconscious.{' '}
-            <span className="bg-gradient-to-r from-cyan-400 via-sky-300 to-indigo-400 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-cyan-300 via-sky-200 to-purple-300 bg-clip-text text-transparent">
+              Rewire Your Subconscious.
+            </span>{' '}
+            <span className="bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 bg-clip-text text-transparent block sm:inline">
               Master Your Mind.
             </span>
           </h1>
 
-          <p className="mt-5 text-base md:text-lg text-slate-300 max-w-2xl mx-auto leading-relaxed">
+          <p className="mt-5 text-base md:text-lg text-slate-200/90 max-w-2xl mx-auto leading-relaxed">
             Join live guided hypnotherapy batches or book confidential 1-on-1 sessions
-            to quiet overthinking, restore deep sleep, and build lasting calm.
+            to quiet overthinking, restore deep sleep, and unlock calm mental clarity.
           </p>
 
           {/* Interactive 24s Guided Calm Pill */}
@@ -241,18 +290,18 @@ export default function HomePage() {
             {!isBreathing ? (
               <button
                 onClick={startGuidedCalm}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-xs sm:text-sm font-medium transition cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-cyan-500/15 via-purple-500/15 to-amber-500/15 hover:from-cyan-500/25 hover:to-purple-500/25 border border-cyan-400/40 text-cyan-100 text-xs sm:text-sm font-medium transition cursor-pointer backdrop-blur-md"
               >
-                <Wind className="w-4 h-4 text-cyan-400" />
+                <Wind className="w-4 h-4 text-amber-300" />
                 Experience a 24-Second Guided Calm
               </button>
             ) : (
-              <div className="inline-flex flex-col sm:flex-row items-center gap-3 px-6 py-3 rounded-2xl bg-[#0b1326]/90 border border-cyan-400/50 shadow-lg shadow-cyan-500/15">
-                <span className="text-sm font-semibold text-cyan-300 animate-pulse">
+              <div className="inline-flex flex-col sm:flex-row items-center gap-3 px-6 py-3 rounded-2xl bg-[#0b1024]/95 border border-amber-400/50 shadow-xl shadow-purple-500/20">
+                <span className="text-sm font-semibold text-amber-300 animate-pulse">
                   {getBreathInstruction()}
                 </span>
                 <div className="flex items-center gap-3">
-                  <span className="text-xs text-slate-400">{breathSeconds}s left</span>
+                  <span className="text-xs text-cyan-300">{breathSeconds}s left</span>
                   <button
                     onClick={() => setIsBreathing(false)}
                     className="text-xs text-slate-400 hover:text-white underline cursor-pointer"
@@ -267,13 +316,13 @@ export default function HomePage() {
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
             <a
               href="#batches"
-              className="w-full sm:w-auto px-7 py-3.5 rounded-full font-semibold bg-gradient-to-r from-cyan-400 to-indigo-500 text-slate-950 hover:opacity-95 transition flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20"
+              className="w-full sm:w-auto px-7 py-3.5 rounded-full font-bold bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 text-slate-950 hover:brightness-105 transition flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/25"
             >
               Explore Live Batches <ArrowRight className="w-4 h-4" />
             </a>
             <a
               href="#private"
-              className="w-full sm:w-auto px-7 py-3.5 rounded-full font-semibold bg-white/5 hover:bg-white/10 border border-white/15 text-white transition"
+              className="w-full sm:w-auto px-7 py-3.5 rounded-full font-semibold bg-white/[0.06] hover:bg-white/[0.12] border border-purple-400/35 text-white transition backdrop-blur-md"
             >
               Book Private 1-on-1 Session
             </a>
@@ -282,13 +331,13 @@ export default function HomePage() {
       </section>
 
       {/* Upcoming Group Batches Section */}
-      <section id="batches" className="max-w-6xl mx-auto px-5 py-20">
+      <section id="batches" className="relative z-10 max-w-6xl mx-auto px-5 py-20">
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-12">
           <div>
-            <span className="text-cyan-400 text-sm font-semibold uppercase tracking-wider">
+            <span className="text-amber-300 text-xs font-bold uppercase tracking-widest">
               Live Guided Cohorts
             </span>
-            <h2 className="text-3xl md:text-4xl font-bold mt-1">
+            <h2 className="text-3xl md:text-4xl font-extrabold mt-1 bg-gradient-to-r from-white via-cyan-100 to-purple-200 bg-clip-text text-transparent">
               Upcoming Session Batches
             </h2>
           </div>
@@ -299,69 +348,81 @@ export default function HomePage() {
         </div>
 
         <div className="grid md:grid-cols-3 gap-6">
-          {INITIAL_BATCHES.map((batch) => (
-            <div
-              key={batch.id}
-              className="rounded-2xl bg-white/[0.03] border border-white/10 hover:border-cyan-400/40 p-6 flex flex-col justify-between transition duration-300"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-4">
-                  <span className="px-3 py-1 rounded-full text-xs font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-400/20">
-                    {batch.tag}
-                  </span>
-                  <span
-                    className={`text-xs flex items-center gap-1 font-medium ${
-                      batch.seatsLeft <= 5 ? 'text-amber-300' : 'text-emerald-300'
-                    }`}
-                  >
-                    <Users className="w-3.5 h-3.5" /> {batch.seatsLeft} seats left
-                  </span>
-                </div>
-
-                <h3 className="text-xl font-bold text-white mb-2">{batch.title}</h3>
-                <p className="text-sm text-slate-400 leading-relaxed mb-6">
-                  {batch.description}
-                </p>
-
-                <div className="space-y-2.5 text-sm text-slate-300 border-t border-white/10 pt-4">
-                  <div className="flex items-center gap-2.5">
-                    <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
-                    <span>{batch.date}</span>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <Clock className="w-4 h-4 text-cyan-400 shrink-0" />
-                    <span>
-                      {batch.time} ({batch.duration})
+          {INITIAL_BATCHES.map((batch) => {
+            const theme = CARD_THEMES[batch.accent] || CARD_THEMES.cyan;
+            return (
+              <div
+                key={batch.id}
+                className={`rounded-2xl border p-6 flex flex-col justify-between transition duration-300 ${theme.card}`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`w-7 h-7 rounded-lg border flex items-center justify-center ${theme.iconBg}`}
+                      >
+                        {renderAccentIcon(batch.accent)}
+                      </span>
+                      <span className={`px-3 py-1 rounded-full text-xs ${theme.badge}`}>
+                        {batch.tag}
+                      </span>
+                    </div>
+                    <span
+                      className={`text-xs flex items-center gap-1 font-semibold ${
+                        batch.seatsLeft <= 5 ? 'text-amber-300' : 'text-emerald-300'
+                      }`}
+                    >
+                      <Users className="w-3.5 h-3.5" /> {batch.seatsLeft} seats left
                     </span>
                   </div>
-                </div>
-              </div>
 
-              <div className="mt-6 pt-4 border-t border-white/10 flex items-center justify-between">
-                <div>
-                  <span className="text-xs text-slate-400 block">Batch Fee</span>
-                  <span className="text-2xl font-bold text-white">₹{batch.price}</span>
+                  <h3 className="text-xl font-bold text-white mb-2">{batch.title}</h3>
+                  <p className="text-sm text-slate-300/80 leading-relaxed mb-6">
+                    {batch.description}
+                  </p>
+
+                  <div className="space-y-2.5 text-sm text-slate-200 border-t border-white/10 pt-4">
+                    <div className="flex items-center gap-2.5">
+                      <Calendar className="w-4 h-4 text-cyan-300 shrink-0" />
+                      <span>{batch.date}</span>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <Clock className="w-4 h-4 text-amber-300 shrink-0" />
+                      <span>
+                        {batch.time} ({batch.duration})
+                      </span>
+                    </div>
+                  </div>
                 </div>
-                <button
-                  onClick={() => handleOpenBooking(batch)}
-                  className="px-5 py-2.5 rounded-xl font-semibold text-sm bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition cursor-pointer"
-                >
-                  Enroll Now
-                </button>
+
+                <div className="mt-6 pt-4 border-t border-white/10 flex items-center justify-between">
+                  <div>
+                    <span className="text-xs text-slate-400 block">Batch Fee</span>
+                    <span className="text-2xl font-extrabold text-white">
+                      ₹{batch.price}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => handleOpenBooking(batch)}
+                    className={`px-5 py-2.5 rounded-xl font-bold text-sm transition cursor-pointer shadow-md ${theme.btn}`}
+                  >
+                    Enroll Now
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
       {/* Private 1-on-1 Session Section */}
-      <section id="private" className="max-w-6xl mx-auto px-5 pb-20">
-        <div className="rounded-3xl bg-gradient-to-br from-indigo-950/60 via-[#0d1428] to-cyan-950/40 border border-cyan-400/20 p-8 md:p-12 flex flex-col md:flex-row items-center justify-between gap-8">
+      <section id="private" className="relative z-10 max-w-6xl mx-auto px-5 pb-20">
+        <div className="rounded-3xl bg-gradient-to-br from-purple-950/60 via-[#0d1228] to-amber-950/30 border border-purple-400/30 p-8 md:p-12 flex flex-col md:flex-row items-center justify-between gap-8 shadow-2xl shadow-purple-950/25">
           <div className="max-w-xl">
-            <div className="inline-flex items-center gap-2 text-cyan-300 text-xs font-semibold uppercase tracking-wider mb-3">
+            <div className="inline-flex items-center gap-2 text-amber-300 text-xs font-bold uppercase tracking-wider mb-3">
               <UserCheck className="w-4 h-4" /> Personalized & Confidential
             </div>
-            <h2 className="text-3xl font-bold text-white">
+            <h2 className="text-3xl font-extrabold text-white">
               Private 1-on-1 Hypnotherapy Sessions
             </h2>
             <p className="text-slate-300 mt-3 leading-relaxed text-sm md:text-base">
@@ -369,20 +430,22 @@ export default function HomePage() {
               to your personal challenges, emotional blocks, phobias, or deep relaxation
               goals.
             </p>
-            <div className="mt-5 flex flex-wrap gap-4 text-xs text-slate-300">
+            <div className="mt-5 flex flex-wrap gap-4 text-xs text-slate-200">
               <span className="flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-cyan-400" /> Private & Confidential
+                <ShieldCheck className="w-4 h-4 text-cyan-300" /> Private & Confidential
               </span>
               <span className="flex items-center gap-1.5">
-                <Clock className="w-4 h-4 text-cyan-400" /> 60-Minute Live Session
+                <Clock className="w-4 h-4 text-amber-300" /> 60-Minute Live Session
               </span>
             </div>
           </div>
 
-          <div className="w-full md:w-auto bg-[#060913]/85 border border-white/10 rounded-2xl p-6 text-center min-w-[260px]">
+          <div className="w-full md:w-auto bg-[#060814]/90 border border-amber-400/25 rounded-2xl p-6 text-center min-w-[260px]">
             <span className="text-xs text-slate-400">Private Consultation</span>
-            <div className="text-3xl font-bold text-white mt-1">₹2,499</div>
-            <span className="text-xs text-cyan-400 block mt-1">
+            <div className="text-3xl font-extrabold bg-gradient-to-r from-amber-300 to-cyan-300 bg-clip-text text-transparent mt-1">
+              ₹2,499
+            </div>
+            <span className="text-xs text-purple-300 block mt-1">
               Flexible Evening & Weekend Slots
             </span>
             <button
@@ -394,7 +457,7 @@ export default function HomePage() {
                   time: '60-Minute Private Session',
                 })
               }
-              className="mt-5 w-full py-3 px-6 rounded-xl font-semibold text-sm bg-gradient-to-r from-cyan-400 to-indigo-500 text-slate-950 hover:opacity-95 transition cursor-pointer"
+              className="mt-5 w-full py-3 px-6 rounded-xl font-bold text-sm bg-gradient-to-r from-amber-400 via-purple-400 to-cyan-400 text-slate-950 hover:brightness-110 transition cursor-pointer shadow-lg shadow-purple-500/20"
             >
               Book 1-on-1 Session
             </button>
@@ -402,24 +465,28 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Meet Your Practitioner Section */}
-      <section id="practitioner" className="max-w-6xl mx-auto px-5 pb-20">
-        <div className="rounded-3xl bg-white/[0.02] border border-white/10 p-8 md:p-10 grid md:grid-cols-3 gap-8 items-center">
+      {/* Meet Your Practitioner Section with Brand Logo */}
+      <section id="practitioner" className="relative z-10 max-w-6xl mx-auto px-5 pb-20">
+        <div className="rounded-3xl bg-gradient-to-r from-cyan-950/25 via-[#0b0f22] to-purple-950/25 border border-white/10 p-8 md:p-10 grid md:grid-cols-3 gap-8 items-center">
           <div className="flex flex-col items-center text-center md:border-r md:border-white/10 md:pr-8">
-            <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-cyan-400/20 to-indigo-500/20 border border-cyan-400/40 flex items-center justify-center mb-4">
-              <HeartHandshake className="w-10 h-10 text-cyan-300" />
+            <div className="w-28 h-28 rounded-2xl p-1 bg-gradient-to-tr from-cyan-400 via-purple-500 to-amber-400 shadow-lg shadow-purple-500/25 mb-4">
+              <img
+                src="/logo.png"
+                alt="Mindcraft Official Emblem"
+                className="w-full h-full object-cover rounded-xl bg-[#060814]"
+              />
             </div>
-            <h3 className="text-xl font-bold text-white">Lead Hypnotherapist</h3>
-            <p className="text-xs text-cyan-400 mt-1">
-              Clinical Hypnotherapy & Mind Wellness Practitioner
+            <h3 className="text-xl font-bold text-white">Mindcraft Practice</h3>
+            <p className="text-xs text-amber-300 mt-1 font-medium">
+              Clinical Hypnotherapy & Subconscious Coaching
             </p>
           </div>
 
           <div className="md:col-span-2 space-y-4">
-            <span className="text-xs font-semibold uppercase tracking-wider text-cyan-400">
+            <span className="text-xs font-bold uppercase tracking-wider text-cyan-300">
               About Mindcraft Guidance
             </span>
-            <h2 className="text-2xl md:text-3xl font-bold text-white">
+            <h2 className="text-2xl md:text-3xl font-extrabold text-white">
               Practical, Science-Grounded Subconscious Coaching
             </h2>
             <p className="text-sm md:text-base text-slate-300 leading-relaxed">
@@ -427,13 +494,13 @@ export default function HomePage() {
               how the conscious and subconscious mind work together—removing mystery and
               helping you build practical self-hypnosis tools you can use every day.
             </p>
-            <div className="grid sm:grid-cols-2 gap-3 pt-2 text-xs sm:text-sm text-slate-300">
+            <div className="grid sm:grid-cols-2 gap-3 pt-2 text-xs sm:text-sm text-slate-200">
               <div className="flex items-center gap-2">
-                <Award className="w-4 h-4 text-cyan-400 shrink-0" />
+                <Award className="w-4 h-4 text-amber-300 shrink-0" />
                 <span>Step-by-step pre-session orientation</span>
               </div>
               <div className="flex items-center gap-2">
-                <Award className="w-4 h-4 text-cyan-400 shrink-0" />
+                <Award className="w-4 h-4 text-purple-300 shrink-0" />
                 <span>Small batch sizes for personal attention</span>
               </div>
             </div>
@@ -442,12 +509,12 @@ export default function HomePage() {
       </section>
 
       {/* FAQ Accordion Section */}
-      <section id="faq" className="max-w-4xl mx-auto px-5 pb-24">
+      <section id="faq" className="relative z-10 max-w-4xl mx-auto px-5 pb-24">
         <div className="text-center mb-10">
-          <span className="text-cyan-400 text-xs font-semibold uppercase tracking-wider">
+          <span className="text-purple-300 text-xs font-bold uppercase tracking-wider">
             Common Questions
           </span>
-          <h2 className="text-3xl font-bold mt-1">Understanding Hypnotherapy</h2>
+          <h2 className="text-3xl font-extrabold mt-1">Understanding Hypnotherapy</h2>
         </div>
 
         <div className="space-y-3">
@@ -456,7 +523,7 @@ export default function HomePage() {
             return (
               <div
                 key={idx}
-                className="rounded-2xl bg-white/[0.03] border border-white/10 overflow-hidden"
+                className="rounded-2xl bg-white/[0.03] border border-white/10 hover:border-purple-400/30 overflow-hidden transition"
               >
                 <button
                   onClick={() => setOpenFaq(isOpen ? -1 : idx)}
@@ -464,7 +531,7 @@ export default function HomePage() {
                 >
                   <span>{faq.question}</span>
                   <ChevronDown
-                    className={`w-4 h-4 text-cyan-400 shrink-0 transition-transform duration-200 ${
+                    className={`w-4 h-4 text-amber-300 shrink-0 transition-transform duration-200 ${
                       isOpen ? 'rotate-180' : ''
                     }`}
                   />
@@ -480,15 +547,29 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="border-t border-white/10 py-8 text-center text-xs text-slate-500">
-        <p>© 2026 Mindcraft Hypnotherapy & Wellness. All rights reserved.</p>
+      {/* Branded Footer with Logo */}
+      <footer className="relative z-10 border-t border-white/10 bg-[#050711] py-10 px-5">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <img
+              src="/logo.png"
+              alt="Mindcraft Logo"
+              className="w-8 h-8 rounded-lg object-cover border border-white/15"
+            />
+            <span className="font-bold text-sm bg-gradient-to-r from-cyan-300 to-amber-300 bg-clip-text text-transparent">
+              Mindcraft Hypnotherapy
+            </span>
+          </div>
+          <p className="text-xs text-slate-400 text-center">
+            © 2026 Mindcraft Hypnotherapy & Wellness. All rights reserved.
+          </p>
+        </div>
       </footer>
 
-      {/* Enrollment Modal */}
+      {/* Enrollment Modal with Logo */}
       {selectedSession && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#0d1324] border border-white/15 rounded-2xl max-w-md w-full p-6 relative">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#0b1024] border border-purple-400/30 rounded-2xl max-w-md w-full p-6 relative shadow-2xl shadow-purple-950/40">
             <button
               onClick={() => setSelectedSession(null)}
               className="absolute top-4 right-4 text-slate-400 hover:text-white cursor-pointer"
@@ -498,12 +579,25 @@ export default function HomePage() {
 
             {!booked ? (
               <>
-                <span className="text-xs text-cyan-400 font-semibold uppercase">
-                  Session Enrollment
-                </span>
-                <h3 className="text-xl font-bold mt-1">{selectedSession.title}</h3>
-                <p className="text-sm text-slate-400 mt-1">
-                  Fee: <strong className="text-white">₹{selectedSession.price}</strong>
+                <div className="flex items-center gap-3 mb-3">
+                  <img
+                    src="/logo.png"
+                    alt="Mindcraft"
+                    className="w-10 h-10 rounded-xl object-cover border border-cyan-400/30"
+                  />
+                  <div>
+                    <span className="text-[11px] text-amber-300 font-bold uppercase tracking-wider block">
+                      Mindcraft Enrollment
+                    </span>
+                    <h3 className="text-lg font-bold text-white leading-snug">
+                      {selectedSession.title}
+                    </h3>
+                  </div>
+                </div>
+
+                <p className="text-sm text-slate-300">
+                  Session Fee:{' '}
+                  <strong className="text-cyan-300">₹{selectedSession.price}</strong>
                 </p>
 
                 <form onSubmit={handleConfirmBooking} className="mt-5 space-y-4">
@@ -515,7 +609,7 @@ export default function HomePage() {
                       placeholder="Enter your full name"
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm focus:outline-none focus:border-cyan-400"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-sm focus:outline-none focus:border-cyan-400"
                     />
                   </div>
 
@@ -531,7 +625,7 @@ export default function HomePage() {
                       onChange={(e) =>
                         setFormData({ ...formData, whatsapp: e.target.value })
                       }
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm focus:outline-none focus:border-cyan-400"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-sm focus:outline-none focus:border-purple-400"
                     />
                   </div>
 
@@ -545,13 +639,13 @@ export default function HomePage() {
                       placeholder="you@example.com"
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm focus:outline-none focus:border-cyan-400"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-sm focus:outline-none focus:border-amber-400"
                     />
                   </div>
 
                   <button
                     type="submit"
-                    className="w-full py-3 rounded-xl font-semibold text-sm bg-gradient-to-r from-cyan-400 to-indigo-500 text-slate-950 hover:opacity-95 transition cursor-pointer"
+                    className="w-full py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-cyan-400 via-purple-400 to-amber-300 text-slate-950 hover:brightness-110 transition cursor-pointer"
                   >
                     Proceed to Pay ₹{selectedSession.price}
                   </button>
@@ -559,8 +653,15 @@ export default function HomePage() {
               </>
             ) : (
               <div className="text-center py-4">
-                <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto mb-3" />
-                <h3 className="text-xl font-bold">Batch Access Unlocked!</h3>
+                <div className="relative w-16 h-16 mx-auto mb-3">
+                  <img
+                    src="/logo.png"
+                    alt="Mindcraft"
+                    className="w-16 h-16 rounded-2xl object-cover border border-emerald-400/50"
+                  />
+                  <CheckCircle2 className="w-6 h-6 text-emerald-400 bg-[#0b1024] rounded-full absolute -bottom-1 -right-1" />
+                </div>
+                <h3 className="text-xl font-bold text-white">Batch Access Unlocked!</h3>
                 <p className="text-sm text-slate-300 mt-2">
                   Welcome, <strong>{formData.name}</strong>. Your enrollment is saved in{' '}
                   <strong>My Sessions</strong> in the top bar.
@@ -571,7 +672,7 @@ export default function HomePage() {
                       setSelectedSession(null);
                       setShowMySessions(true);
                     }}
-                    className="w-full py-2.5 rounded-xl bg-cyan-500 text-slate-950 font-semibold text-sm cursor-pointer"
+                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-400 text-slate-950 font-bold text-sm cursor-pointer"
                   >
                     Open My Sessions Portal
                   </button>
@@ -588,10 +689,10 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* My Sessions Portal Modal */}
+      {/* My Sessions Portal Modal with Logo */}
       {showMySessions && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#0d1324] border border-white/15 rounded-2xl max-w-lg w-full p-6 relative max-h-[85vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#0b1024] border border-cyan-400/30 rounded-2xl max-w-lg w-full p-6 relative max-h-[85vh] overflow-y-auto shadow-2xl">
             <button
               onClick={() => setShowMySessions(false)}
               className="absolute top-4 right-4 text-slate-400 hover:text-white cursor-pointer"
@@ -599,10 +700,19 @@ export default function HomePage() {
               <X className="w-5 h-5" />
             </button>
 
-            <span className="text-xs text-cyan-400 font-semibold uppercase">
-              Student Access Portal
-            </span>
-            <h3 className="text-xl font-bold mt-1">My Enrolled Sessions</h3>
+            <div className="flex items-center gap-3">
+              <img
+                src="/logo.png"
+                alt="Mindcraft"
+                className="w-9 h-9 rounded-xl object-cover border border-cyan-400/30"
+              />
+              <div>
+                <span className="text-[11px] text-cyan-300 font-bold uppercase tracking-wider block">
+                  Student Access Portal
+                </span>
+                <h3 className="text-xl font-bold text-white">My Enrolled Sessions</h3>
+              </div>
+            </div>
 
             {enrolledList.length === 0 ? (
               <div className="py-10 text-center text-sm text-slate-400">
@@ -636,7 +746,7 @@ export default function HomePage() {
                         href={item.liveMeetLink}
                         target="_blank"
                         rel="noreferrer"
-                        className="py-2.5 px-3 rounded-lg bg-cyan-500 text-slate-950 text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-cyan-400 transition"
+                        className="py-2.5 px-3 rounded-lg bg-gradient-to-r from-cyan-400 to-amber-300 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 hover:brightness-110 transition"
                       >
                         <Video className="w-4 h-4" /> Join Live Session
                       </a>
