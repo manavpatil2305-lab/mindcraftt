@@ -2,8 +2,21 @@
 
 import { useState, useEffect } from 'react';
 import HypnoOrb from './components/HypnoOrb';
+import { db } from './lib/firebase';
 import {
-  Sparkles,
+  collection,
+  onSnapshot,
+  addDoc,
+  doc,
+  updateDoc,
+  increment,
+  serverTimestamp,
+  query,
+  orderBy,
+  where,
+  getDocs,
+} from 'firebase/firestore';
+import {
   Calendar,
   Clock,
   Users,
@@ -20,11 +33,14 @@ import {
   Flame,
   Moon,
   Rocket,
+  Radio,
+  Search,
 } from 'lucide-react';
 
-const INITIAL_BATCHES = [
+const FALLBACK_BATCHES = [
   {
-    id: 'batch-1',
+    id: 'demo-1',
+    isDemo: true,
     title: 'Deep Stress & Overthinking Reset',
     tag: 'Live Soon',
     accent: 'amber',
@@ -35,9 +51,12 @@ const INITIAL_BATCHES = [
     price: 999,
     description:
       'Guided subconscious relaxation techniques to quiet racing thoughts, release stored tension, and restore mental clarity.',
+    whatsappGroupLink: 'https://chat.whatsapp.com',
+    liveMeetLink: 'https://meet.google.com',
   },
   {
-    id: 'batch-2',
+    id: 'demo-2',
+    isDemo: true,
     title: 'Restorative Sleep & Subconscious Calm',
     tag: 'Evening Batch',
     accent: 'cyan',
@@ -48,9 +67,12 @@ const INITIAL_BATCHES = [
     price: 799,
     description:
       'Reprogram nighttime anxiety and fall into deep, uninterrupted sleep using clinical self-hypnosis anchors.',
+    whatsappGroupLink: 'https://chat.whatsapp.com',
+    liveMeetLink: 'https://meet.google.com',
   },
   {
-    id: 'batch-3',
+    id: 'demo-3',
+    isDemo: true,
     title: 'Confidence, Focus & Habit Mastery',
     tag: 'New Year Special',
     accent: 'violet',
@@ -61,6 +83,8 @@ const INITIAL_BATCHES = [
     price: 1499,
     description:
       'Break subconscious mental blocks, eliminate procrastination, and build unshakeable focus for career and personal goals.',
+    whatsappGroupLink: 'https://chat.whatsapp.com',
+    liveMeetLink: 'https://meet.google.com',
   },
 ];
 
@@ -76,9 +100,9 @@ const FAQS = [
       'Yes. Because hypnotherapy works through voice guidance and mental focus, experiencing a session from the comfort and safety of your own home often allows deeper relaxation than a clinic room.',
   },
   {
-    question: 'How do I join the batch after paying the fee?',
+    question: 'How do I join the batch after enrolling?',
     answer:
-      'Immediately after payment confirmation, your private batch WhatsApp group invite link and live session access button unlock automatically on screen and inside the "My Sessions" tab.',
+      'Immediately after confirmation, your private batch WhatsApp group invite link and live session join button unlock on screen and remain accessible anytime inside "My Sessions".',
   },
   {
     question: 'What do I need to prepare before a session starts?',
@@ -109,9 +133,11 @@ const CARD_THEMES = {
 };
 
 export default function HomePage() {
+  const [liveBatches, setLiveBatches] = useState([]);
   const [selectedSession, setSelectedSession] = useState(null);
   const [formData, setFormData] = useState({ name: '', whatsapp: '', email: '' });
-  const [booked, setBooked] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [bookedRecord, setBookedRecord] = useState(null);
 
   const [isBreathing, setIsBreathing] = useState(false);
   const [breathSeconds, setBreathSeconds] = useState(0);
@@ -119,9 +145,27 @@ export default function HomePage() {
   const [openFaq, setOpenFaq] = useState(0);
   const [showMySessions, setShowMySessions] = useState(false);
   const [enrolledList, setEnrolledList] = useState([]);
+  const [lookupPhone, setLookupPhone] = useState('');
+  const [lookupLoading, setLookupLoading] = useState(false);
+
+  // Sync live batches from Firestore
+  useEffect(() => {
+    const q = query(collection(db, 'batches'), orderBy('createdAt', 'desc'));
+    const unsub = onSnapshot(
+      q,
+      (snapshot) => {
+        const docs = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setLiveBatches(docs);
+      },
+      () => {
+        setLiveBatches([]);
+      }
+    );
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
-    const saved = localStorage.getItem('mindcraft_demo_enrollments');
+    const saved = localStorage.getItem('mindcraft_enrollments');
     if (saved) {
       try {
         setEnrolledList(JSON.parse(saved));
@@ -158,25 +202,67 @@ export default function HomePage() {
 
   const handleOpenBooking = (item) => {
     setSelectedSession(item);
-    setBooked(false);
+    setBookedRecord(null);
   };
 
-  const handleConfirmBooking = (e) => {
+  const handleConfirmBooking = async (e) => {
     e.preventDefault();
-    const newEntry = {
-      id: Date.now().toString(),
-      title: selectedSession.title,
-      date: selectedSession.date || 'Scheduled Batch',
+    setSubmitting(true);
+
+    const enrollmentPayload = {
+      batchId: selectedSession.id || 'private-1on1',
+      sessionTitle: selectedSession.title,
+      price: selectedSession.price,
+      date: selectedSession.date || 'Scheduled Session',
       time: selectedSession.time || '8:00 PM IST',
-      studentName: formData.name,
-      whatsapp: formData.whatsapp,
-      whatsappGroupLink: 'https://chat.whatsapp.com/mindcraft-preview-group',
-      liveMeetLink: 'https://meet.google.com',
+      studentName: formData.name.trim(),
+      whatsapp: formData.whatsapp.trim(),
+      email: formData.email.trim(),
+      whatsappGroupLink:
+        selectedSession.whatsappGroupLink || 'https://chat.whatsapp.com',
+      liveMeetLink: selectedSession.liveMeetLink || 'https://meet.google.com',
     };
-    const updated = [newEntry, ...enrolledList];
-    setEnrolledList(updated);
-    localStorage.setItem('mindcraft_demo_enrollments', JSON.stringify(updated));
-    setBooked(true);
+
+    try {
+      const docRef = await addDoc(collection(db, 'enrollments'), {
+        ...enrollmentPayload,
+        createdAt: serverTimestamp(),
+      });
+
+      if (selectedSession.id && !selectedSession.isDemo) {
+        await updateDoc(doc(db, 'batches', selectedSession.id), {
+          seatsLeft: increment(-1),
+        });
+      }
+
+      const savedItem = { id: docRef.id, ...enrollmentPayload };
+      const updated = [savedItem, ...enrolledList];
+      setEnrolledList(updated);
+      localStorage.setItem('mindcraft_enrollments', JSON.stringify(updated));
+      setBookedRecord(savedItem);
+    } catch (err) {
+      alert('Could not complete enrollment: ' + err.message);
+    }
+    setSubmitting(false);
+  };
+
+  const handleLookupSessions = async (e) => {
+    e.preventDefault();
+    if (!lookupPhone.trim()) return;
+    setLookupLoading(true);
+    try {
+      const q = query(
+        collection(db, 'enrollments'),
+        where('whatsapp', '==', lookupPhone.trim())
+      );
+      const snap = await getDocs(q);
+      const found = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      setEnrolledList(found);
+      localStorage.setItem('mindcraft_enrollments', JSON.stringify(found));
+    } catch (err) {
+      alert('Lookup failed: ' + err.message);
+    }
+    setLookupLoading(false);
   };
 
   const renderAccentIcon = (accent) => {
@@ -184,6 +270,8 @@ export default function HomePage() {
     if (accent === 'violet') return <Rocket className="w-4 h-4" />;
     return <Moon className="w-4 h-4" />;
   };
+
+  const displayedBatches = liveBatches.length > 0 ? liveBatches : FALLBACK_BATCHES;
 
   return (
     <main className="min-h-screen bg-[#060814] text-slate-100 selection:bg-purple-500/30 relative overflow-x-hidden">
@@ -348,8 +436,9 @@ export default function HomePage() {
         </div>
 
         <div className="grid md:grid-cols-3 gap-6">
-          {INITIAL_BATCHES.map((batch) => {
+          {displayedBatches.map((batch) => {
             const theme = CARD_THEMES[batch.accent] || CARD_THEMES.cyan;
+            const soldOut = batch.seatsLeft <= 0;
             return (
               <div
                 key={batch.id}
@@ -363,16 +452,27 @@ export default function HomePage() {
                       >
                         {renderAccentIcon(batch.accent)}
                       </span>
-                      <span className={`px-3 py-1 rounded-full text-xs ${theme.badge}`}>
-                        {batch.tag}
-                      </span>
+                      {batch.isLive ? (
+                        <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-400 text-slate-950 flex items-center gap-1 animate-pulse">
+                          <Radio className="w-3 h-3" /> LIVE NOW
+                        </span>
+                      ) : (
+                        <span className={`px-3 py-1 rounded-full text-xs ${theme.badge}`}>
+                          {batch.tag}
+                        </span>
+                      )}
                     </div>
                     <span
                       className={`text-xs flex items-center gap-1 font-semibold ${
-                        batch.seatsLeft <= 5 ? 'text-amber-300' : 'text-emerald-300'
+                        soldOut
+                          ? 'text-red-400'
+                          : batch.seatsLeft <= 5
+                          ? 'text-amber-300'
+                          : 'text-emerald-300'
                       }`}
                     >
-                      <Users className="w-3.5 h-3.5" /> {batch.seatsLeft} seats left
+                      <Users className="w-3.5 h-3.5" />{' '}
+                      {soldOut ? 'Batch Full' : `${batch.seatsLeft} seats left`}
                     </span>
                   </div>
 
@@ -403,10 +503,11 @@ export default function HomePage() {
                     </span>
                   </div>
                   <button
+                    disabled={soldOut}
                     onClick={() => handleOpenBooking(batch)}
-                    className={`px-5 py-2.5 rounded-xl font-bold text-sm transition cursor-pointer shadow-md ${theme.btn}`}
+                    className={`px-5 py-2.5 rounded-xl font-bold text-sm transition cursor-pointer shadow-md disabled:opacity-40 disabled:cursor-not-allowed ${theme.btn}`}
                   >
-                    Enroll Now
+                    {soldOut ? 'Full' : 'Enroll Now'}
                   </button>
                 </div>
               </div>
@@ -465,7 +566,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Meet Your Practitioner Section with Brand Logo */}
+      {/* Meet Your Practitioner Section */}
       <section id="practitioner" className="relative z-10 max-w-6xl mx-auto px-5 pb-20">
         <div className="rounded-3xl bg-gradient-to-r from-cyan-950/25 via-[#0b0f22] to-purple-950/25 border border-white/10 p-8 md:p-10 grid md:grid-cols-3 gap-8 items-center">
           <div className="flex flex-col items-center text-center md:border-r md:border-white/10 md:pr-8">
@@ -566,7 +667,7 @@ export default function HomePage() {
         </div>
       </footer>
 
-      {/* Enrollment Modal with Logo */}
+      {/* Enrollment Modal */}
       {selectedSession && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
           <div className="bg-[#0b1024] border border-purple-400/30 rounded-2xl max-w-md w-full p-6 relative shadow-2xl shadow-purple-950/40">
@@ -577,7 +678,7 @@ export default function HomePage() {
               <X className="w-5 h-5" />
             </button>
 
-            {!booked ? (
+            {!bookedRecord ? (
               <>
                 <div className="flex items-center gap-3 mb-3">
                   <img
@@ -645,9 +746,12 @@ export default function HomePage() {
 
                   <button
                     type="submit"
+                    disabled={submitting}
                     className="w-full py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-cyan-400 via-purple-400 to-amber-300 text-slate-950 hover:brightness-110 transition cursor-pointer"
                   >
-                    Proceed to Pay ₹{selectedSession.price}
+                    {submitting
+                      ? 'Confirming Enrollment...'
+                      : `Confirm & Unlock Batch (₹${selectedSession.price})`}
                   </button>
                 </form>
               </>
@@ -663,19 +767,27 @@ export default function HomePage() {
                 </div>
                 <h3 className="text-xl font-bold text-white">Batch Access Unlocked!</h3>
                 <p className="text-sm text-slate-300 mt-2">
-                  Welcome, <strong>{formData.name}</strong>. Your enrollment is saved in{' '}
-                  <strong>My Sessions</strong> in the top bar.
+                  Welcome, <strong>{bookedRecord.studentName}</strong>. Join your private
+                  WhatsApp group below for batch updates:
                 </p>
+
                 <div className="mt-5 space-y-2.5">
-                  <button
-                    onClick={() => {
-                      setSelectedSession(null);
-                      setShowMySessions(true);
-                    }}
-                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-400 text-slate-950 font-bold text-sm cursor-pointer"
+                  <a
+                    href={bookedRecord.whatsappGroupLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full py-3 rounded-xl bg-emerald-500 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 hover:brightness-110 transition"
                   >
-                    Open My Sessions Portal
-                  </button>
+                    <MessageCircle className="w-4 h-4" /> Join Private WhatsApp Group
+                  </a>
+                  <a
+                    href={bookedRecord.liveMeetLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-purple-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2"
+                  >
+                    <Video className="w-4 h-4" /> Open Live Session Link
+                  </a>
                   <button
                     onClick={() => setSelectedSession(null)}
                     className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-sm font-medium cursor-pointer"
@@ -689,7 +801,7 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* My Sessions Portal Modal with Logo */}
+      {/* My Sessions Portal Modal (With Cross-Device WhatsApp Lookup) */}
       {showMySessions && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
           <div className="bg-[#0b1024] border border-cyan-400/30 rounded-2xl max-w-lg w-full p-6 relative max-h-[85vh] overflow-y-auto shadow-2xl">
@@ -714,10 +826,29 @@ export default function HomePage() {
               </div>
             </div>
 
+            {/* Cross-device phone lookup */}
+            <form onSubmit={handleLookupSessions} className="mt-4 flex gap-2">
+              <input
+                type="tel"
+                placeholder="Enter registered WhatsApp number..."
+                value={lookupPhone}
+                onChange={(e) => setLookupPhone(e.target.value)}
+                className="flex-1 px-3.5 py-2 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-cyan-400"
+              />
+              <button
+                type="submit"
+                disabled={lookupLoading}
+                className="px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-1 cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5" />
+                {lookupLoading ? '...' : 'Find'}
+              </button>
+            </form>
+
             {enrolledList.length === 0 ? (
               <div className="py-10 text-center text-sm text-slate-400">
-                No active enrollments found on this device yet. Enroll in any batch to
-                unlock your private WhatsApp group and live session link.
+                No active enrollments found yet. Enroll in a batch or search your
+                registered WhatsApp number above to unlock your links.
               </div>
             ) : (
               <div className="mt-5 space-y-4">
@@ -727,7 +858,9 @@ export default function HomePage() {
                     className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-3"
                   >
                     <div>
-                      <h4 className="font-bold text-white">{item.title}</h4>
+                      <h4 className="font-bold text-white">
+                        {item.sessionTitle || item.title}
+                      </h4>
                       <p className="text-xs text-slate-400 mt-0.5">
                         {item.date} • {item.time}
                       </p>
