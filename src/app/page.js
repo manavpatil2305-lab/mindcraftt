@@ -162,13 +162,17 @@ const CARD_THEMES = {
   },
 };
 
-// Converts YouTube, YouTube Shorts, or direct MP4 URLs into embeddable players
-function parseVideoUrl(url) {
-  if (!url) return { type: 'unknown', src: '' };
-  const cleanUrl = url.trim();
+function parsePromoMedia(item) {
+  const url = (item.videoUrl || '').trim();
+  if (
+    item.mediaType === 'image' ||
+    /\.(jpg|jpeg|png|webp|gif|avif)(\?.*)?$/i.test(url) ||
+    url.includes('ibb.co')
+  ) {
+    return { type: 'image', src: url };
+  }
 
-  // YouTube Shorts
-  const shortsMatch = cleanUrl.match(/youtube\.com\/shorts\/([a-zA-Z0-9_-]+)/);
+  const shortsMatch = url.match(/youtube\.com\/shorts\/([a-zA-Z0-9_-]+)/);
   if (shortsMatch && shortsMatch[1]) {
     return {
       type: 'youtube',
@@ -177,8 +181,7 @@ function parseVideoUrl(url) {
     };
   }
 
-  // Standard YouTube watch or youtu.be
-  const ytMatch = cleanUrl.match(
+  const ytMatch = url.match(
     /(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]+)/
   );
   if (ytMatch && ytMatch[1]) {
@@ -189,21 +192,19 @@ function parseVideoUrl(url) {
     };
   }
 
-  // Direct MP4 / WebM video link
-  return {
-    type: 'mp4',
-    isShort: false,
-    src: cleanUrl,
-  };
+  return { type: 'mp4', isShort: false, src: url };
 }
 
 export default function HomePage() {
   const [allSessions, setAllSessions] = useState([]);
   const [reviews, setReviews] = useState([]);
-  const [googleReviews, setGoogleReviews] = useState([]);
+  const [manualGoogleReviews, setManualGoogleReviews] = useState([]);
+  const [syncedGoogleReviews, setSyncedGoogleReviews] = useState([]);
   const [googleMapsUrl, setGoogleMapsUrl] = useState('');
   const [googleBadgeText, setGoogleBadgeText] = useState('');
-  const [promoVideos, setPromoVideos] = useState([]);
+  const [googleRating, setGoogleRating] = useState(null);
+  const [googleTotalReviews, setGoogleTotalReviews] = useState(0);
+  const [promoMedia, setPromoMedia] = useState([]);
 
   const [selectedSession, setSelectedSession] = useState(null);
   const [formData, setFormData] = useState({ name: '', whatsapp: '', email: '' });
@@ -244,20 +245,20 @@ export default function HomePage() {
       () => setReviews([])
     );
 
-    const unsubGoogleRevs = onSnapshot(
+    const unsubManualGoogle = onSnapshot(
       query(collection(db, 'google_reviews'), orderBy('createdAt', 'desc')),
       (snapshot) => {
-        setGoogleReviews(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+        setManualGoogleReviews(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
       },
-      () => setGoogleReviews([])
+      () => setManualGoogleReviews([])
     );
 
-    const unsubVideos = onSnapshot(
+    const unsubPromo = onSnapshot(
       query(collection(db, 'promo_videos'), orderBy('createdAt', 'desc')),
       (snapshot) => {
-        setPromoVideos(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+        setPromoMedia(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
       },
-      () => setPromoVideos([])
+      () => setPromoMedia([])
     );
 
     const unsubMapsSettings = onSnapshot(
@@ -267,6 +268,11 @@ export default function HomePage() {
           const data = snap.data();
           setGoogleMapsUrl(data.googleMapsUrl || '');
           setGoogleBadgeText(data.googleBadgeText || '');
+          setGoogleRating(data.rating || null);
+          setGoogleTotalReviews(data.totalReviews || 0);
+          if (Array.isArray(data.cachedReviews)) {
+            setSyncedGoogleReviews(data.cachedReviews);
+          }
         }
       },
       () => {}
@@ -275,8 +281,8 @@ export default function HomePage() {
     return () => {
       unsubBatches();
       unsubRev();
-      unsubGoogleRevs();
-      unsubVideos();
+      unsubManualGoogle();
+      unsubPromo();
       unsubMapsSettings();
     };
   }, []);
@@ -447,16 +453,22 @@ export default function HomePage() {
   const displayedPrivateTopics =
     livePrivateTopics.length > 0 ? livePrivateTopics : FALLBACK_PRIVATE_TOPICS;
 
-  const totalReviewCount = googleReviews.length + reviews.length;
-  const overallAvg =
-    totalReviewCount > 0
+  const allGoogleReviews = [...syncedGoogleReviews, ...manualGoogleReviews];
+  const combinedItems = [...allGoogleReviews, ...reviews];
+  const computedAvg =
+    combinedItems.length > 0
       ? (
-          (googleReviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) +
-            reviews.reduce((s, r) => s + (Number(r.rating) || 0), 0)) /
-          totalReviewCount
+          combinedItems.reduce((s, r) => s + (Number(r.rating) || 0), 0) /
+          combinedItems.length
         ).toFixed(1)
       : null;
-  const overallPct = overallAvg ? Math.round((Number(overallAvg) / 5) * 100) : null;
+
+  const headlineRating = googleRating ? Number(googleRating).toFixed(1) : computedAvg;
+  const headlineCount =
+    googleTotalReviews > 0 ? googleTotalReviews : combinedItems.length;
+  const headlinePct = headlineRating
+    ? Math.round((Number(headlineRating) / 5) * 100)
+    : null;
 
   return (
     <main className="min-h-screen bg-[#060814] text-slate-100 selection:bg-purple-500/30 relative overflow-x-hidden">
@@ -488,7 +500,6 @@ export default function HomePage() {
             </div>
           </a>
 
-          {/* Desktop Links */}
           <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
             <a href="#batches" className="hover:text-cyan-300 transition">
               Group Batches
@@ -499,12 +510,12 @@ export default function HomePage() {
             <a href="#story" className="hover:text-amber-300 transition">
               Our Story
             </a>
-            {promoVideos.length > 0 && (
-              <a href="#videos" className="hover:text-purple-300 transition">
-                Videos
+            {promoMedia.length > 0 && (
+              <a href="#media" className="hover:text-purple-300 transition">
+                Gallery & Videos
               </a>
             )}
-            {(totalReviewCount > 0 || googleMapsUrl) && (
+            {(allGoogleReviews.length > 0 || reviews.length > 0 || googleMapsUrl) && (
               <a href="#reviews" className="hover:text-amber-300 transition">
                 Reviews
               </a>
@@ -568,16 +579,16 @@ export default function HomePage() {
             >
               Founder&apos;s Story & Mission
             </a>
-            {promoVideos.length > 0 && (
+            {promoMedia.length > 0 && (
               <a
-                href="#videos"
+                href="#media"
                 onClick={() => setMobileMenuOpen(false)}
                 className="block py-2.5 px-3 rounded-xl text-sm font-semibold text-slate-200 hover:bg-white/5 hover:text-purple-300"
               >
-                Promotional Videos
+                Gallery & Videos
               </a>
             )}
-            {(totalReviewCount > 0 || googleMapsUrl) && (
+            {(allGoogleReviews.length > 0 || reviews.length > 0 || googleMapsUrl) && (
               <a
                 href="#reviews"
                 onClick={() => setMobileMenuOpen(false)}
@@ -622,9 +633,9 @@ export default function HomePage() {
               className="w-4 h-4 rounded-full object-cover shrink-0"
             />
             <span>The Mindcraft • Clinical Hypnotherapy & Subconscious Coaching</span>
-            {overallAvg && (
+            {headlineRating && (
               <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 font-bold">
-                {overallAvg} ★ ({overallPct}% Satisfaction)
+                {headlineRating} ★ ({headlinePct}% Satisfaction)
               </span>
             )}
           </div>
@@ -977,28 +988,34 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Promotional Videos Showcase (Managed via /admin) */}
-      {promoVideos.length > 0 && (
-        <section id="videos" className="relative z-10 max-w-6xl mx-auto px-4 sm:px-5 pb-16 sm:pb-20">
+      {/* Gallery Videos (Cloudinary) & Posters (ImgBB) Showcase */}
+      {promoMedia.length > 0 && (
+        <section id="media" className="relative z-10 max-w-6xl mx-auto px-4 sm:px-5 pb-16 sm:pb-20">
           <div className="mb-8 sm:mb-10">
             <span className="text-purple-300 text-xs font-bold uppercase tracking-widest flex items-center gap-1.5">
-              <PlayCircle className="w-4 h-4" /> Insights & Session Previews
+              <PlayCircle className="w-4 h-4" /> Insights, Posters & Session Previews
             </span>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
-              Watch The Mindcraft in Action
+              Explore The Mindcraft
             </h2>
           </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {promoVideos.map((vid) => {
-              const parsed = parseVideoUrl(vid.videoUrl);
+            {promoMedia.map((item) => {
+              const parsed = parsePromoMedia(item);
               return (
                 <div
-                  key={vid.id}
+                  key={item.id}
                   className="rounded-2xl bg-[#0b1024] border border-purple-400/25 overflow-hidden flex flex-col justify-between shadow-lg"
                 >
                   <div className="bg-black flex items-center justify-center">
-                    {parsed.type === 'youtube' ? (
+                    {parsed.type === 'image' ? (
+                      <img
+                        src={parsed.src}
+                        alt={item.title}
+                        className="w-full max-h-[420px] object-contain"
+                      />
+                    ) : parsed.type === 'youtube' ? (
                       <div
                         className={`w-full ${
                           parsed.isShort ? 'aspect-[9/16] max-h-[420px]' : 'aspect-video'
@@ -1006,7 +1023,7 @@ export default function HomePage() {
                       >
                         <iframe
                           src={parsed.src}
-                          title={vid.title}
+                          title={item.title}
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                           allowFullScreen
                           className="w-full h-full border-0"
@@ -1025,10 +1042,10 @@ export default function HomePage() {
 
                   <div className="p-4 border-t border-white/10">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-300 block">
-                      {vid.tag}
+                      {item.tag}
                     </span>
                     <h3 className="text-sm sm:text-base font-bold text-white mt-1">
-                      {vid.title}
+                      {item.title}
                     </h3>
                   </div>
                 </div>
@@ -1039,7 +1056,7 @@ export default function HomePage() {
       )}
 
       {/* Google Maps Reviews & Verified Participant Ratings Section */}
-      {(totalReviewCount > 0 || googleMapsUrl) && (
+      {(allGoogleReviews.length > 0 || reviews.length > 0 || googleMapsUrl) && (
         <section id="reviews" className="relative z-10 max-w-6xl mx-auto px-4 sm:px-5 pb-16 sm:pb-20">
           <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 sm:mb-10 gap-4">
             <div>
@@ -1047,16 +1064,16 @@ export default function HomePage() {
                 Google Maps & Verified Client Feedback
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
-                {overallAvg
-                  ? `Rated ${overallAvg} / 5.0 ★ by Our Clients`
+                {headlineRating
+                  ? `Rated ${headlineRating} / 5.0 ★ by Our Clients`
                   : 'Trusted on Google Maps'}
               </h2>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              {overallPct && (
+              {headlinePct && (
                 <div className="px-4 py-2 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-bold">
-                  {overallPct}% Satisfaction ({totalReviewCount} Reviews)
+                  {headlinePct}% Satisfaction ({headlineCount} Reviews)
                 </div>
               )}
 
@@ -1068,7 +1085,7 @@ export default function HomePage() {
                   className="px-4 py-2 rounded-full bg-white text-slate-950 font-bold text-xs flex items-center gap-1.5 hover:bg-amber-200 transition shadow-md"
                 >
                   <MapPin className="w-3.5 h-3.5 text-red-600" />
-                  <span>{googleBadgeText || 'View on Google Maps'}</span>
+                  <span>{googleBadgeText || 'Read All on Google Maps'}</span>
                   <ExternalLink className="w-3 h-3" />
                 </a>
               )}
@@ -1076,20 +1093,19 @@ export default function HomePage() {
           </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
-            {/* Google Maps Reviews First */}
-            {googleReviews.map((gr) => (
+            {allGoogleReviews.map((gr, idx) => (
               <div
-                key={gr.id}
+                key={gr.id || idx}
                 className="p-5 sm:p-6 rounded-2xl bg-gradient-to-b from-white/[0.06] to-[#0b1024] border border-emerald-400/30 flex flex-col justify-between gap-4"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <div className="text-amber-300 text-sm">
-                      {'★'.repeat(gr.rating)}
-                      {'☆'.repeat(5 - gr.rating)}
+                      {'★'.repeat(gr.rating || 5)}
+                      {'☆'.repeat(5 - (gr.rating || 5))}
                     </div>
                     <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold flex items-center gap-1">
-                      <MapPin className="w-3 h-3" /> Google Review
+                      <MapPin className="w-3 h-3" /> Google Maps
                     </span>
                   </div>
                   <p className="text-xs sm:text-sm text-slate-200 leading-relaxed italic">
@@ -1097,25 +1113,39 @@ export default function HomePage() {
                   </p>
                 </div>
 
-                <div className="border-t border-white/10 pt-3 flex items-center justify-between">
-                  <span className="font-bold text-sm text-white">
-                    {gr.reviewerName}
-                  </span>
+                <div className="border-t border-white/10 pt-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {gr.authorPhoto && (
+                      <img
+                        src={gr.authorPhoto}
+                        alt={gr.reviewerName}
+                        referrerPolicy="no-referrer"
+                        className="w-7 h-7 rounded-full object-cover shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <span className="font-bold text-xs sm:text-sm text-white block truncate">
+                        {gr.reviewerName}
+                      </span>
+                      <span className="text-[10px] text-slate-400 block">
+                        {gr.timeAgo}
+                      </span>
+                    </div>
+                  </div>
                   {googleMapsUrl && (
                     <a
                       href={googleMapsUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-[11px] text-cyan-300 hover:underline"
+                      className="text-[11px] text-cyan-300 hover:underline shrink-0"
                     >
-                      Verified on Maps
+                      Verified
                     </a>
                   )}
                 </div>
               </div>
             ))}
 
-            {/* Session Participant Reviews */}
             {reviews.slice(0, 6).map((rev) => (
               <div
                 key={rev.id}

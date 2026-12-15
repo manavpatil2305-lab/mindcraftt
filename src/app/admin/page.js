@@ -38,6 +38,11 @@ import {
   ChevronLeft,
   MapPin,
   Film,
+  Upload,
+  Settings,
+  Link2,
+  RefreshCw,
+  Image as ImageIcon,
 } from 'lucide-react';
 
 export default function AdminDashboard() {
@@ -53,7 +58,7 @@ export default function AdminDashboard() {
   const [reviews, setReviews] = useState([]);
   const [saving, setSaving] = useState(false);
 
-  // Google Maps & Promo Videos State
+  // Google Maps Link & Zero-Card Reviews State
   const [googleMapsUrl, setGoogleMapsUrl] = useState('');
   const [googleBadgeText, setGoogleBadgeText] = useState('5.0 ★ Rated on Google Maps');
   const [savingMapsSettings, setSavingMapsSettings] = useState(false);
@@ -66,11 +71,36 @@ export default function AdminDashboard() {
     reviewText: '',
   });
 
-  const [promoVideos, setPromoVideos] = useState([]);
-  const [newVideo, setNewVideo] = useState({
+  // Optional Google Cloud Auto-Sync State
+  const [showAutoSyncBox, setShowAutoSyncBox] = useState(false);
+  const [googlePlaceId, setGooglePlaceId] = useState('');
+  const [googleApiKey, setGoogleApiKey] = useState('');
+  const [googleLiveRating, setGoogleLiveRating] = useState(null);
+  const [googleTotalCount, setGoogleTotalCount] = useState(0);
+  const [syncedGoogleReviews, setSyncedGoogleReviews] = useState([]);
+  const [syncingGoogle, setSyncingGoogle] = useState(false);
+
+  // Dual Gallery Uploader State: Cloudinary (Video) + ImgBB (Image) + Link
+  const [promoMedia, setPromoMedia] = useState([]);
+  const [mediaMode, setMediaMode] = useState('cloudinary-video'); // 'cloudinary-video' | 'imgbb-image' | 'video-link'
+
+  const [cloudName, setCloudName] = useState('');
+  const [uploadPreset, setUploadPreset] = useState('');
+  const [editingCloudConfig, setEditingCloudConfig] = useState(false);
+  const [savingCloudConfig, setSavingCloudConfig] = useState(false);
+
+  const [imgbbApiKey, setImgbbApiKey] = useState('');
+  const [editingImgbbKey, setEditingImgbbKey] = useState(false);
+  const [savingImgbbKey, setSavingImgbbKey] = useState(false);
+
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+
+  const [newPromo, setNewPromo] = useState({
     title: '',
     tag: 'Client Insight',
-    videoUrl: '',
+    mediaUrl: '',
   });
 
   // 1-on-1 Live Chats State
@@ -133,39 +163,61 @@ export default function AdminDashboard() {
       }
     );
 
-    const unsubGoogleRevs = onSnapshot(
+    const unsubManualGoogleRevs = onSnapshot(
       query(collection(db, 'google_reviews'), orderBy('createdAt', 'desc')),
       (snapshot) => {
         setGoogleReviews(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
       }
     );
 
-    const unsubVideos = onSnapshot(
+    const unsubPromo = onSnapshot(
       query(collection(db, 'promo_videos'), orderBy('createdAt', 'desc')),
       (snapshot) => {
-        setPromoVideos(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+        setPromoMedia(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
       }
     );
 
-    const unsubSettings = onSnapshot(
+    const unsubGoogleSettings = onSnapshot(
       doc(db, 'settings', 'googleMaps'),
       (snap) => {
         if (snap.exists()) {
           const data = snap.data();
+          if (data.placeId) setGooglePlaceId(data.placeId);
+          if (data.apiKey) setGoogleApiKey(data.apiKey);
           if (data.googleMapsUrl) setGoogleMapsUrl(data.googleMapsUrl);
           if (data.googleBadgeText) setGoogleBadgeText(data.googleBadgeText);
+          if (data.rating) setGoogleLiveRating(data.rating);
+          if (data.totalReviews) setGoogleTotalCount(data.totalReviews);
+          if (Array.isArray(data.cachedReviews)) {
+            setSyncedGoogleReviews(data.cachedReviews);
+          }
         }
       }
     );
+
+    const unsubCloud = onSnapshot(doc(db, 'settings', 'cloudinary'), (snap) => {
+      if (snap.exists()) {
+        setCloudName(snap.data().cloudName || '');
+        setUploadPreset(snap.data().uploadPreset || '');
+      }
+    });
+
+    const unsubImgbb = onSnapshot(doc(db, 'settings', 'imgbb'), (snap) => {
+      if (snap.exists()) {
+        setImgbbApiKey(snap.data().apiKey || '');
+      }
+    });
 
     return () => {
       unsubBatches();
       unsubEnroll();
       unsubChats();
       unsubReviews();
-      unsubGoogleRevs();
-      unsubVideos();
-      unsubSettings();
+      unsubManualGoogleRevs();
+      unsubPromo();
+      unsubGoogleSettings();
+      unsubCloud();
+      unsubImgbb();
     };
   }, [user]);
 
@@ -186,6 +238,7 @@ export default function AdminDashboard() {
     return () => unsubMsgs();
   }, [selectedChat]);
 
+  // Save Zero-Card Google Maps Link
   const handleSaveGoogleSettings = async (e) => {
     e.preventDefault();
     setSavingMapsSettings(true);
@@ -199,13 +252,14 @@ export default function AdminDashboard() {
         },
         { merge: true }
       );
-      alert('Google Maps settings saved!');
+      alert('Google Maps link saved!');
     } catch (err) {
-      alert('Error saving Google Maps settings: ' + err.message);
+      alert('Error saving Google Maps link: ' + err.message);
     }
     setSavingMapsSettings(false);
   };
 
+  // Add Google Maps Review (Zero-Card Lifetime Free)
   const handleAddGoogleReview = async (e) => {
     e.preventDefault();
     if (!newGoogleRev.reviewerName.trim() || !newGoogleRev.reviewText.trim()) return;
@@ -237,28 +291,243 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleAddPromoVideo = async (e) => {
+  // Optional Google Cloud Auto-Sync
+  const handleSyncGoogleReviews = async (e) => {
     e.preventDefault();
-    if (!newVideo.title.trim() || !newVideo.videoUrl.trim()) return;
+    if (!googlePlaceId.trim() || !googleApiKey.trim()) return;
+
+    setSyncingGoogle(true);
     try {
+      const res = await fetch('/api/google-reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          placeId: googlePlaceId.trim(),
+          apiKey: googleApiKey.trim(),
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to sync Google Maps reviews.');
+
+      const finalMapsUrl = googleMapsUrl.trim() || data.googleMapsUri || '';
+      await setDoc(
+        doc(db, 'settings', 'googleMaps'),
+        {
+          placeId: googlePlaceId.trim(),
+          apiKey: googleApiKey.trim(),
+          googleMapsUrl: finalMapsUrl,
+          rating: data.rating,
+          totalReviews: data.totalReviews,
+          cachedReviews: data.reviews,
+          lastSyncedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      setGoogleLiveRating(data.rating);
+      setGoogleTotalCount(data.totalReviews);
+      setSyncedGoogleReviews(data.reviews);
+      if (finalMapsUrl) setGoogleMapsUrl(finalMapsUrl);
+      alert(`Synced ${data.reviews.length} live Google Maps reviews!`);
+    } catch (err) {
+      alert('Google Sync Error: ' + err.message);
+    }
+    setSyncingGoogle(false);
+  };
+
+  // Save Cloudinary Config (For Gallery Videos)
+  const handleSaveCloudConfig = async (e) => {
+    e.preventDefault();
+    if (!cloudName.trim() || !uploadPreset.trim()) return;
+    setSavingCloudConfig(true);
+    try {
+      await setDoc(
+        doc(db, 'settings', 'cloudinary'),
+        {
+          cloudName: cloudName.trim(),
+          uploadPreset: uploadPreset.trim(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      setEditingCloudConfig(false);
+    } catch (err) {
+      alert('Error saving Cloudinary config: ' + err.message);
+    }
+    setSavingCloudConfig(false);
+  };
+
+  // Upload Video from Phone Gallery via Cloudinary
+  const handleCloudinaryVideoUpload = (e) => {
+    e.preventDefault();
+    if (!cloudName.trim() || !uploadPreset.trim()) {
+      alert('Please save your Cloudinary Cloud Name and Unsigned Preset first.');
+      setEditingCloudConfig(true);
+      return;
+    }
+    if (!newPromo.title.trim()) {
+      alert('Please enter a video title.');
+      return;
+    }
+    if (!selectedFile) {
+      alert('Please select a video from your gallery first.');
+      return;
+    }
+
+    setUploadingMedia(true);
+    setUploadProgress(0);
+
+    const formData = new FormData();
+    formData.append('file', selectedFile);
+    formData.append('upload_preset', uploadPreset.trim());
+
+    const xhr = new XMLHttpRequest();
+    xhr.open(
+      'POST',
+      `https://api.cloudinary.com/v1_1/${cloudName.trim()}/video/upload`
+    );
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        setUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onload = async () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          const response = JSON.parse(xhr.responseText);
+          await addDoc(collection(db, 'promo_videos'), {
+            title: newPromo.title.trim(),
+            tag: newPromo.tag.trim() || 'Promo Video',
+            mediaType: 'video',
+            videoUrl: response.secure_url,
+            createdAt: serverTimestamp(),
+          });
+          setNewPromo({ title: '', tag: 'Client Insight', mediaUrl: '' });
+          setSelectedFile(null);
+          setUploadProgress(0);
+        } catch (dbErr) {
+          alert('Uploaded, but failed to save to database: ' + dbErr.message);
+        }
+      } else {
+        let errMsg = 'Ensure Upload Preset Signing Mode is set to Unsigned.';
+        try {
+          const errJson = JSON.parse(xhr.responseText);
+          if (errJson?.error?.message) errMsg = errJson.error.message;
+        } catch {
+          // Keep default
+        }
+        alert('Cloudinary Video Upload Failed: ' + errMsg);
+      }
+      setUploadingMedia(false);
+    };
+
+    xhr.onerror = () => {
+      alert('Network error during video upload.');
+      setUploadingMedia(false);
+    };
+
+    xhr.send(formData);
+  };
+
+  // Save ImgBB API Key (For Gallery Images)
+  const handleSaveImgbbKey = async (e) => {
+    e.preventDefault();
+    if (!imgbbApiKey.trim()) return;
+    setSavingImgbbKey(true);
+    try {
+      await setDoc(
+        doc(db, 'settings', 'imgbb'),
+        {
+          apiKey: imgbbApiKey.trim(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      setEditingImgbbKey(false);
+    } catch (err) {
+      alert('Error saving ImgBB key: ' + err.message);
+    }
+    setSavingImgbbKey(false);
+  };
+
+  // Upload Image / Poster from Phone Gallery via ImgBB
+  const handleImgbbImageUpload = async (e) => {
+    e.preventDefault();
+    if (!imgbbApiKey.trim()) {
+      alert('Please enter and save your ImgBB API Key first.');
+      setEditingImgbbKey(true);
+      return;
+    }
+    if (!newPromo.title.trim()) {
+      alert('Please enter an image title.');
+      return;
+    }
+    if (!selectedFile) {
+      alert('Please pick an image from your gallery first.');
+      return;
+    }
+
+    setUploadingMedia(true);
+    try {
+      const formData = new FormData();
+      formData.append('image', selectedFile);
+
+      const res = await fetch(
+        `https://api.imgbb.com/1/upload?key=${encodeURIComponent(imgbbApiKey.trim())}`,
+        {
+          method: 'POST',
+          body: formData,
+        }
+      );
+
+      const result = await res.json();
+      if (!res.ok || !result.success) {
+        throw new Error(result?.error?.message || 'ImgBB upload failed.');
+      }
+
       await addDoc(collection(db, 'promo_videos'), {
-        title: newVideo.title.trim(),
-        tag: newVideo.tag.trim() || 'Promo Video',
-        videoUrl: newVideo.videoUrl.trim(),
+        title: newPromo.title.trim(),
+        tag: newPromo.tag.trim() || 'Featured Poster',
+        mediaType: 'image',
+        videoUrl: result.data.url,
         createdAt: serverTimestamp(),
       });
-      setNewVideo({ title: '', tag: 'Client Insight', videoUrl: '' });
+
+      setNewPromo({ title: '', tag: 'Client Insight', mediaUrl: '' });
+      setSelectedFile(null);
+    } catch (err) {
+      alert('ImgBB Image Upload Error: ' + err.message);
+    }
+    setUploadingMedia(false);
+  };
+
+  // Optional Video Link Paste
+  const handleAddPromoVideoByLink = async (e) => {
+    e.preventDefault();
+    if (!newPromo.title.trim() || !newPromo.mediaUrl.trim()) return;
+    try {
+      await addDoc(collection(db, 'promo_videos'), {
+        title: newPromo.title.trim(),
+        tag: newPromo.tag.trim() || 'Promo Video',
+        mediaType: 'video',
+        videoUrl: newPromo.mediaUrl.trim(),
+        createdAt: serverTimestamp(),
+      });
+      setNewPromo({ title: '', tag: 'Client Insight', mediaUrl: '' });
     } catch (err) {
       alert('Error adding video: ' + err.message);
     }
   };
 
-  const handleDeletePromoVideo = async (id) => {
-    if (!confirm('Delete this promotional video from the website?')) return;
+  const handleDeletePromoMedia = async (id) => {
+    if (!confirm('Delete this promotional item from the website?')) return;
     try {
       await deleteDoc(doc(db, 'promo_videos', id));
     } catch (err) {
-      alert('Error deleting video: ' + err.message);
+      alert('Error deleting item: ' + err.message);
     }
   };
 
@@ -500,16 +769,19 @@ export default function AdminDashboard() {
   const oneOnOneCount = sessions.filter((s) => s.sessionType === 'one-on-one').length;
   const unreadChatsCount = chats.filter((c) => c.unreadByAdmin).length;
 
-  const allCombinedReviews = [...googleReviews, ...reviews];
-  const avgRating =
+  const allCombinedReviews = [...syncedGoogleReviews, ...googleReviews, ...reviews];
+  const sessionAvgRating =
     allCombinedReviews.length > 0
       ? (
           allCombinedReviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) /
           allCombinedReviews.length
         ).toFixed(1)
       : '0.0';
+  const displayRating = googleLiveRating
+    ? Number(googleLiveRating).toFixed(1)
+    : sessionAvgRating;
   const ratingPercentage =
-    allCombinedReviews.length > 0 ? Math.round((Number(avgRating) / 5) * 100) : 0;
+    Number(displayRating) > 0 ? Math.round((Number(displayRating) / 5) * 100) : 0;
 
   const batchRatingStats = sessions.map((session) => {
     const sessionReviews = reviews.filter(
@@ -527,6 +799,9 @@ export default function AdminDashboard() {
     const pct = avg ? Math.round((Number(avg) / 5) * 100) : 0;
     return { ...session, reviewCount: count, avg, pct };
   });
+
+  const isCloudConfigured = Boolean(cloudName.trim() && uploadPreset.trim());
+  const isImgbbConfigured = Boolean(imgbbApiKey.trim());
 
   return (
     <div className="min-h-screen bg-[#060814] text-slate-100 pb-20">
@@ -599,8 +874,8 @@ export default function AdminDashboard() {
           <div className="p-4 sm:p-5 rounded-2xl bg-white/[0.03] border border-white/10">
             <span className="text-xs text-slate-400">Overall Rating</span>
             <div className="text-xl sm:text-2xl font-extrabold text-amber-300 mt-1 flex items-center gap-1.5">
-              <span>{avgRating} ★</span>
-              {allCombinedReviews.length > 0 && (
+              <span>{displayRating} ★</span>
+              {Number(displayRating) > 0 && (
                 <span className="text-xs font-bold text-emerald-300">
                   ({ratingPercentage}%)
                 </span>
@@ -609,9 +884,9 @@ export default function AdminDashboard() {
           </div>
 
           <div className="p-4 sm:p-5 rounded-2xl bg-white/[0.03] border border-white/10">
-            <span className="text-xs text-slate-400">Promo Videos</span>
+            <span className="text-xs text-slate-400">Gallery Media</span>
             <div className="text-xl sm:text-2xl font-extrabold text-sky-300 mt-1">
-              {promoVideos.length}
+              {promoMedia.length}
             </div>
           </div>
         </div>
@@ -638,7 +913,7 @@ export default function AdminDashboard() {
             }`}
           >
             <Film className="w-4 h-4" />
-            <span>Google Reviews & Videos</span>
+            <span>Gallery Videos (Cloudinary), ImgBB & Google Reviews</span>
           </button>
 
           <button
@@ -1046,20 +1321,481 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* TAB 2: GOOGLE MAPS REVIEWS & PROMOTIONAL VIDEOS */}
+        {/* TAB 2: CLOUDINARY VIDEOS + IMGBB IMAGES + CARD-FREE GOOGLE REVIEWS */}
         {activeTab === 'promo' && (
           <div className="grid lg:grid-cols-2 gap-8">
-            {/* Left Column: Google Maps Link + Google Reviews */}
+            {/* Left Column: Dual Gallery Uploader (Cloudinary for Videos + ImgBB for Images) */}
+            <div className="space-y-6">
+              <div className="rounded-2xl bg-[#0b1024] border border-purple-400/25 p-5 sm:p-6">
+                <h2 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-2 mb-3">
+                  <Film className="w-5 h-5 text-purple-300" /> Upload From Phone Gallery
+                </h2>
+
+                {/* 3-Button Mode Switcher */}
+                <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-white/5 border border-white/10 mb-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMediaMode('cloudinary-video');
+                      setSelectedFile(null);
+                    }}
+                    className={`py-2 px-2 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+                      mediaMode === 'cloudinary-video'
+                        ? 'bg-purple-400 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Video className="w-3.5 h-3.5 shrink-0" />
+                    <span>Video (Cloudinary)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMediaMode('imgbb-image');
+                      setSelectedFile(null);
+                    }}
+                    className={`py-2 px-2 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+                      mediaMode === 'imgbb-image'
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+                    <span>Image (ImgBB)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMediaMode('video-link');
+                      setSelectedFile(null);
+                    }}
+                    className={`py-2 px-2 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+                      mediaMode === 'video-link'
+                        ? 'bg-cyan-400 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Link2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>YT Link</span>
+                  </button>
+                </div>
+
+                {/* MODE A: CLOUDINARY VIDEO FROM GALLERY */}
+                {mediaMode === 'cloudinary-video' && (
+                  <div className="space-y-4">
+                    {!isCloudConfigured || editingCloudConfig ? (
+                      <form
+                        onSubmit={handleSaveCloudConfig}
+                        className="p-4 rounded-xl bg-purple-500/10 border border-purple-400/30 space-y-3"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-purple-300">
+                            Cloudinary Free Video Setup (Lifetime Free, No Card)
+                          </span>
+                          {isCloudConfigured && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingCloudConfig(false)}
+                              className="text-[11px] text-slate-300 underline cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-300 leading-relaxed">
+                          Sign up free at <strong>cloudinary.com</strong> (no card), copy
+                          your <strong>Cloud Name</strong>, and create an{' '}
+                          <strong>Unsigned Upload Preset</strong> (Settings → Upload →
+                          Upload Presets).
+                        </p>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <input
+                            type="text"
+                            required
+                            placeholder="Cloud Name"
+                            value={cloudName}
+                            onChange={(e) => setCloudName(e.target.value)}
+                            className="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/15 text-xs focus:outline-none focus:border-purple-400"
+                          />
+                          <input
+                            type="text"
+                            required
+                            placeholder="Unsigned Preset Name"
+                            value={uploadPreset}
+                            onChange={(e) => setUploadPreset(e.target.value)}
+                            className="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/15 text-xs focus:outline-none focus:border-purple-400"
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={savingCloudConfig}
+                          className="w-full py-2 rounded-lg bg-purple-400 text-slate-950 font-bold text-xs cursor-pointer"
+                        >
+                          {savingCloudConfig ? 'Saving...' : 'Save Cloudinary Config'}
+                        </button>
+                      </form>
+                    ) : (
+                      <div className="px-3.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-400/25 flex items-center justify-between text-xs">
+                        <span className="text-emerald-300 font-medium">
+                          ● Cloudinary Video Ready ({cloudName})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setEditingCloudConfig(true)}
+                          className="text-slate-300 hover:text-white flex items-center gap-1 text-[11px] cursor-pointer"
+                        >
+                          <Settings className="w-3 h-3" /> Edit
+                        </button>
+                      </div>
+                    )}
+
+                    <form onSubmit={handleCloudinaryVideoUpload} className="space-y-3">
+                      <div>
+                        <label className="block text-xs text-slate-300 mb-1">
+                          Video Title
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. How Hypnotherapy Quiets Overthinking"
+                          value={newPromo.title}
+                          onChange={(e) =>
+                            setNewPromo({ ...newPromo, title: e.target.value })
+                          }
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-purple-400"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs text-slate-300 mb-1">
+                          Category Tag
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. Session Preview / Client Story"
+                          value={newPromo.tag}
+                          onChange={(e) =>
+                            setNewPromo({ ...newPromo, tag: e.target.value })
+                          }
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-purple-400"
+                        />
+                      </div>
+
+                      <label className="flex flex-col items-center justify-center gap-2 p-5 rounded-2xl border-2 border-dashed border-purple-400/40 bg-purple-500/[0.06] hover:bg-purple-500/[0.12] transition cursor-pointer text-center">
+                        <Upload className="w-6 h-6 text-purple-300" />
+                        {selectedFile ? (
+                          <div>
+                            <span className="text-xs font-bold text-white block">
+                              {selectedFile.name}
+                            </span>
+                            <span className="text-[11px] text-cyan-300">
+                              {(selectedFile.size / (1024 * 1024)).toFixed(1)} MB • Tap
+                              to change video
+                            </span>
+                          </div>
+                        ) : (
+                          <div>
+                            <span className="text-xs font-bold text-purple-200 block">
+                              Tap Here to Pick Video from Phone Gallery
+                            </span>
+                            <span className="text-[11px] text-slate-400">
+                              Uploads directly via Cloudinary (MP4, MOV, WebM)
+                            </span>
+                          </div>
+                        )}
+                        <input
+                          type="file"
+                          accept="video/*"
+                          className="hidden"
+                          onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                        />
+                      </label>
+
+                      {uploadingMedia && (
+                        <div className="space-y-1.5">
+                          <div className="flex justify-between text-xs text-cyan-300 font-semibold">
+                            <span>Uploading video from gallery...</span>
+                            <span>{uploadProgress}%</span>
+                          </div>
+                          <div className="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
+                            <div
+                              className="h-full bg-gradient-to-r from-cyan-400 via-purple-400 to-amber-300 transition-all duration-200"
+                              style={{ width: `${uploadProgress}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={uploadingMedia}
+                        className="w-full py-3 rounded-xl font-bold text-xs bg-gradient-to-r from-purple-400 via-cyan-400 to-amber-300 text-slate-950 hover:brightness-110 transition cursor-pointer disabled:opacity-50"
+                      >
+                        {uploadingMedia
+                          ? `Uploading Video (${uploadProgress}%)...`
+                          : 'Upload & Publish Video to Website'}
+                      </button>
+                    </form>
+                  </div>
+                )}
+
+                {/* MODE B: IMGBB IMAGE / POSTER FROM GALLERY */}
+                {mediaMode === 'imgbb-image' && (
+                  <div className="space-y-4">
+                    {!isImgbbConfigured || editingImgbbKey ? (
+                      <form
+                        onSubmit={handleSaveImgbbKey}
+                        className="p-4 rounded-xl bg-amber-500/10 border border-amber-400/30 space-y-3"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-amber-300">
+                            ImgBB Free Image Setup (Lifetime Free, No Card)
+                          </span>
+                          {isImgbbConfigured && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingImgbbKey(false)}
+                              className="text-[11px] text-slate-300 underline cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-300 leading-relaxed">
+                          Get your free API key at <strong>api.imgbb.com</strong>. Used
+                          for promotional posters, flyers, and workshop banners from your
+                          gallery.
+                        </p>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Paste your ImgBB API Key"
+                          value={imgbbApiKey}
+                          onChange={(e) => setImgbbApiKey(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/15 text-xs focus:outline-none focus:border-amber-400"
+                        />
+                        <button
+                          type="submit"
+                          disabled={savingImgbbKey}
+                          className="w-full py-2 rounded-lg bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer"
+                        >
+                          {savingImgbbKey ? 'Saving...' : 'Save ImgBB API Key'}
+                        </button>
+                      </form>
+                    ) : (
+                      <div className="px-3.5 py-2 rounded-xl bg-emerald-500/10 border border-emerald-400/25 flex items-center justify-between text-xs">
+                        <span className="text-emerald-300 font-medium">
+                          ● ImgBB Image Upload Ready
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setEditingImgbbKey(true)}
+                          className="text-slate-300 hover:text-white flex items-center gap-1 text-[11px] cursor-pointer"
+                        >
+                          <Settings className="w-3 h-3" /> Edit Key
+                        </button>
+                      </div>
+                    )}
+
+                    <form onSubmit={handleImgbbImageUpload} className="space-y-3">
+                      <div>
+                        <label className="block text-xs text-slate-300 mb-1">
+                          Poster / Image Title
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. New Weekend Stress Reset Batch Poster"
+                          value={newPromo.title}
+                          onChange={(e) =>
+                            setNewPromo({ ...newPromo, title: e.target.value })
+                          }
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-amber-400"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs text-slate-300 mb-1">
+                          Category Tag
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. Batch Poster / Announcement"
+                          value={newPromo.tag}
+                          onChange={(e) =>
+                            setNewPromo({ ...newPromo, tag: e.target.value })
+                          }
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-amber-400"
+                        />
+                      </div>
+
+                      <label className="flex flex-col items-center justify-center gap-2 p-5 rounded-2xl border-2 border-dashed border-amber-400/40 bg-amber-500/[0.06] hover:bg-amber-500/[0.12] transition cursor-pointer text-center">
+                        <ImageIcon className="w-6 h-6 text-amber-300" />
+                        {selectedFile ? (
+                          <div>
+                            <span className="text-xs font-bold text-white block">
+                              {selectedFile.name}
+                            </span>
+                            <span className="text-[11px] text-cyan-300">
+                              {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB • Tap
+                              to change image
+                            </span>
+                          </div>
+                        ) : (
+                          <div>
+                            <span className="text-xs font-bold text-amber-200 block">
+                              Tap Here to Pick Image / Poster from Gallery
+                            </span>
+                            <span className="text-[11px] text-slate-400">
+                              Uploads directly via ImgBB (JPG, PNG, WebP, GIF)
+                            </span>
+                          </div>
+                        )}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                        />
+                      </label>
+
+                      <button
+                        type="submit"
+                        disabled={uploadingMedia}
+                        className="w-full py-3 rounded-xl font-bold text-xs bg-gradient-to-r from-amber-300 via-cyan-400 to-purple-400 text-slate-950 hover:brightness-110 transition cursor-pointer disabled:opacity-50"
+                      >
+                        {uploadingMedia
+                          ? 'Uploading Image to ImgBB...'
+                          : 'Upload & Publish Image to Website'}
+                      </button>
+                    </form>
+                  </div>
+                )}
+
+                {/* MODE C: YOUTUBE / SHORTS LINK */}
+                {mediaMode === 'video-link' && (
+                  <form onSubmit={handleAddPromoVideoByLink} className="space-y-3">
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1">
+                        Video Title
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. How Self-Hypnosis Calms Overthinking"
+                        value={newPromo.title}
+                        onChange={(e) =>
+                          setNewPromo({ ...newPromo, title: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-cyan-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1">
+                        Category Tag
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. YouTube Short / Guided Tip"
+                        value={newPromo.tag}
+                        onChange={(e) =>
+                          setNewPromo({ ...newPromo, tag: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-cyan-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1">
+                        YouTube / YouTube Shorts Link
+                      </label>
+                      <input
+                        type="url"
+                        required
+                        placeholder="https://www.youtube.com/shorts/..."
+                        value={newPromo.mediaUrl}
+                        onChange={(e) =>
+                          setNewPromo({ ...newPromo, mediaUrl: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-cyan-400"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="w-full py-3 rounded-xl font-bold text-xs bg-cyan-400 text-slate-950 hover:brightness-110 transition cursor-pointer"
+                    >
+                      Publish Video Link
+                    </button>
+                  </form>
+                )}
+
+                {/* Published Media List */}
+                <div className="mt-6 pt-4 border-t border-white/10 space-y-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Published Gallery Media ({promoMedia.length})
+                  </h3>
+                  {promoMedia.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      No promotional videos or images uploaded yet.
+                    </p>
+                  ) : (
+                    promoMedia.map((item) => (
+                      <div
+                        key={item.id}
+                        className="p-3.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-bold text-purple-300 uppercase">
+                            {item.tag} •{' '}
+                            {item.mediaType === 'image'
+                              ? 'ImgBB Image'
+                              : 'Cloudinary / Video'}
+                          </span>
+                          <h4 className="text-xs font-bold text-white truncate">
+                            {item.title}
+                          </h4>
+                          <p className="text-[11px] text-slate-400 truncate">
+                            {item.videoUrl}
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => handleDeletePromoMedia(item.id)}
+                          className="p-2 rounded-lg bg-red-500/15 hover:bg-red-500/30 text-red-300 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column: 100% Free Cardless Google Maps Reviews Manager */}
             <div className="space-y-6">
               <div className="rounded-2xl bg-[#0b1024] border border-emerald-400/25 p-5 sm:p-6">
-                <h2 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-2 mb-4">
-                  <MapPin className="w-5 h-5 text-emerald-400" /> Google Maps Profile Link
-                </h2>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <h2 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
+                    <MapPin className="w-5 h-5 text-emerald-400" /> Google Maps Reviews
+                  </h2>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold">
+                    100% Free • No Card
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400 mb-4 leading-relaxed">
+                  Paste your uncle&apos;s Google Maps profile/review link below so
+                  visitors can read all reviews and leave new reviews on Google Maps with
+                  zero Google Cloud billing.
+                </p>
 
                 <form onSubmit={handleSaveGoogleSettings} className="space-y-3 text-sm">
                   <div>
                     <label className="block text-xs text-slate-300 mb-1">
-                      Google Maps Review / Location URL
+                      Google Maps Review / Location Link
                     </label>
                     <input
                       type="url"
@@ -1091,10 +1827,10 @@ export default function AdminDashboard() {
                 </form>
               </div>
 
-              {/* Add Google Maps Review Form */}
+              {/* Highlight Top Google Maps Reviews (No Card Needed) */}
               <div className="rounded-2xl bg-[#0b1024] border border-amber-400/25 p-5 sm:p-6">
-                <h3 className="text-base font-extrabold text-white flex items-center gap-2 mb-4">
-                  <Star className="w-5 h-5 text-amber-300" /> Add Google Maps Review
+                <h3 className="text-base font-extrabold text-white flex items-center gap-2 mb-3">
+                  <Star className="w-5 h-5 text-amber-300" /> Feature Google Maps Reviews
                 </h3>
 
                 <form onSubmit={handleAddGoogleReview} className="space-y-3 text-sm">
@@ -1134,12 +1870,12 @@ export default function AdminDashboard() {
 
                   <div>
                     <label className="block text-xs text-slate-300 mb-1">
-                      Google Review Text
+                      Google Maps Review Text
                     </label>
                     <textarea
-                      rows={3}
+                      rows={2}
                       required
-                      placeholder="Paste the client's Google Maps review here..."
+                      placeholder="Copy & paste the review from Google Maps..."
                       value={newGoogleRev.reviewText}
                       onChange={(e) =>
                         setNewGoogleRev({ ...newGoogleRev, reviewText: e.target.value })
@@ -1156,9 +1892,8 @@ export default function AdminDashboard() {
                   </button>
                 </form>
 
-                {/* List of Published Google Reviews */}
                 {googleReviews.length > 0 && (
-                  <div className="mt-5 pt-4 border-t border-white/10 space-y-2.5">
+                  <div className="mt-4 pt-4 border-t border-white/10 space-y-2.5">
                     {googleReviews.map((gr) => (
                       <div
                         key={gr.id}
@@ -1183,109 +1918,51 @@ export default function AdminDashboard() {
                     ))}
                   </div>
                 )}
-              </div>
-            </div>
 
-            {/* Right Column: Promotional Videos Manager */}
-            <div className="space-y-6">
-              <div className="rounded-2xl bg-[#0b1024] border border-purple-400/25 p-5 sm:p-6">
-                <h2 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-2 mb-2">
-                  <Film className="w-5 h-5 text-purple-300" /> Publish Promotional Video
-                </h2>
-                <p className="text-xs text-slate-400 mb-4">
-                  Paste any YouTube video, YouTube Shorts link, or direct MP4 video link
-                  to showcase short promotional clips on the website.
-                </p>
-
-                <form onSubmit={handleAddPromoVideo} className="space-y-3 text-sm">
-                  <div>
-                    <label className="block text-xs text-slate-300 mb-1">
-                      Video Title
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. How Self-Hypnosis Calms Overthinking in 5 Mins"
-                      value={newVideo.title}
-                      onChange={(e) =>
-                        setNewVideo({ ...newVideo, title: e.target.value })
-                      }
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-purple-400"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs text-slate-300 mb-1">
-                      Category Tag
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. Client Story / Guided Tip / Batch Preview"
-                      value={newVideo.tag}
-                      onChange={(e) => setNewVideo({ ...newVideo, tag: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-purple-400"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs text-slate-300 mb-1">
-                      Video Link (YouTube / YouTube Shorts / MP4)
-                    </label>
-                    <input
-                      type="url"
-                      required
-                      placeholder="https://www.youtube.com/shorts/... or https://youtu.be/..."
-                      value={newVideo.videoUrl}
-                      onChange={(e) =>
-                        setNewVideo({ ...newVideo, videoUrl: e.target.value })
-                      }
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-cyan-400"
-                    />
-                  </div>
-
+                {/* Optional Google Places API Auto-Sync Toggle */}
+                <div className="mt-5 pt-4 border-t border-white/10">
                   <button
-                    type="submit"
-                    className="w-full py-3 rounded-xl font-bold text-xs bg-gradient-to-r from-purple-400 via-cyan-400 to-amber-300 text-slate-950 hover:brightness-110 transition cursor-pointer"
+                    type="button"
+                    onClick={() => setShowAutoSyncBox(!showAutoSyncBox)}
+                    className="text-[11px] text-slate-400 hover:text-cyan-300 underline cursor-pointer"
                   >
-                    Publish Video to Website
+                    {showAutoSyncBox
+                      ? 'Hide Optional Google Places API Auto-Sync'
+                      : 'Optional: Connect Google Places API Key (Requires Google Cloud Billing)'}
                   </button>
-                </form>
 
-                {/* List of Published Videos */}
-                <div className="mt-6 pt-4 border-t border-white/10 space-y-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Active Promotional Videos ({promoVideos.length})
-                  </h3>
-                  {promoVideos.length === 0 ? (
-                    <p className="text-xs text-slate-500">
-                      No promotional videos added yet.
-                    </p>
-                  ) : (
-                    promoVideos.map((vid) => (
-                      <div
-                        key={vid.id}
-                        className="p-3.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between gap-3"
+                  {showAutoSyncBox && (
+                    <form
+                      onSubmit={handleSyncGoogleReviews}
+                      className="mt-3 p-3.5 rounded-xl bg-white/[0.03] border border-white/10 space-y-2.5"
+                    >
+                      <input
+                        type="text"
+                        required
+                        placeholder="Google Place ID (ChIJ...)"
+                        value={googlePlaceId}
+                        onChange={(e) => setGooglePlaceId(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/15 text-xs"
+                      />
+                      <input
+                        type="password"
+                        required
+                        placeholder="Google Places API Key (AIzaSy...)"
+                        value={googleApiKey}
+                        onChange={(e) => setGoogleApiKey(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/15 text-xs"
+                      />
+                      <button
+                        type="submit"
+                        disabled={syncingGoogle}
+                        className="w-full py-2 rounded-lg bg-cyan-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <div className="min-w-0">
-                          <span className="text-[10px] font-bold text-purple-300 uppercase">
-                            {vid.tag}
-                          </span>
-                          <h4 className="text-xs font-bold text-white truncate">
-                            {vid.title}
-                          </h4>
-                          <p className="text-[11px] text-slate-400 truncate">
-                            {vid.videoUrl}
-                          </p>
-                        </div>
-                        <button
-                          onClick={() => handleDeletePromoVideo(vid.id)}
-                          className="p-2 rounded-lg bg-red-500/15 hover:bg-red-500/30 text-red-300 cursor-pointer shrink-0"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 ${syncingGoogle ? 'animate-spin' : ''}`}
+                        />
+                        <span>{syncingGoogle ? 'Syncing...' : 'Sync via Places API'}</span>
+                      </button>
+                    </form>
                   )}
                 </div>
               </div>
@@ -1537,7 +2214,7 @@ export default function AdminDashboard() {
                   Overall Average Rating
                 </span>
                 <div className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
-                  {avgRating} / 5.0 ★
+                  {displayRating} / 5.0 ★
                 </div>
                 <span className="text-xs text-slate-400">
                   Across {allCombinedReviews.length} total review(s)
@@ -1558,10 +2235,11 @@ export default function AdminDashboard() {
 
               <div className="p-5 sm:p-6 rounded-2xl bg-[#0b1024] border border-white/10">
                 <span className="text-xs text-cyan-300 font-bold uppercase">
-                  Google Maps + Website
+                  Google + Session Reviews
                 </span>
                 <div className="text-base font-bold text-white mt-1.5">
-                  {googleReviews.length} Google • {reviews.length} Session
+                  {syncedGoogleReviews.length + googleReviews.length} Google •{' '}
+                  {reviews.length} Session
                 </div>
                 <span className="text-xs text-slate-400">
                   Auto-promoted on homepage
