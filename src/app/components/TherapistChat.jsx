@@ -27,7 +27,7 @@ function generateMindcraftAIReply(userText, visitorName) {
     text.includes('uncle') ||
     text.includes('about')
   ) {
-    return `Hi ${firstName}! Mindcraft was founded with one clear mission: most people struggle with daily stress, overthinking, and restless sleep simply because no one ever taught them how to work with their subconscious mind. Before every session, we explain the clear science behind conscious and subconscious cooperation so you gain practical, lifelong self-hypnosis tools.`;
+    return `Hi ${firstName}! The Mindcraft was founded with one clear mission: most people struggle with daily stress, overthinking, and restless sleep simply because no one ever taught them how to work with their subconscious mind. Before every session, we explain the clear science behind conscious and subconscious cooperation so you gain practical, lifelong self-hypnosis tools.`;
   }
 
   if (
@@ -38,7 +38,7 @@ function generateMindcraftAIReply(userText, visitorName) {
     text.includes('work') ||
     text.includes('what is hypno')
   ) {
-    return `Clinical hypnotherapy is completely safe—you never lose control or become unconscious. It feels like deeply focused relaxation, similar to being absorbed in calm music. You hear every word and can open your eyes anytime. You can also try the "24-Second Guided Calm" button at the top of this page right now!`;
+    return `Clinical hypnotherapy at The Mindcraft is completely safe—you never lose control or become unconscious. It feels like deeply focused relaxation, similar to being absorbed in calm music. You hear every word and can open your eyes anytime. You can also try the "24-Second Guided Calm" button at the top of this page right now!`;
   }
 
   if (
@@ -73,7 +73,7 @@ function generateMindcraftAIReply(userText, visitorName) {
     return `Subconscious relaxation is especially effective for quieting nighttime overthinking and releasing stored stress. Our live evening batches guide you step-by-step through clinical self-hypnosis anchors you can use before sleep every night. Would you prefer a group batch or a private 1-on-1 session?`;
   }
 
-  return `Thank you for reaching out, ${firstName}! I've noted your message for our lead hypnotherapist as well. In the meantime, you can explore our live Group Batches or Private 1-on-1 Sessions right on this page—or let me know if you have questions about timings, fees, or how a session works!`;
+  return `Thank you for reaching out to The Mindcraft, ${firstName}! I've noted your message for our lead hypnotherapist as well. In the meantime, you can explore our live Group Batches or Private 1-on-1 Sessions right on this page—or let me know if you have questions about timings, fees, or how a session works!`;
 }
 
 export default function TherapistChat() {
@@ -185,7 +185,6 @@ export default function TherapistChat() {
     setReplyText('');
 
     try {
-      // setDoc with merge recreates the chat doc if admin previously deleted it
       await setDoc(
         doc(db, 'chats', chatId),
         {
@@ -214,31 +213,31 @@ export default function TherapistChat() {
     <>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        aria-label="Ask Mindcraft AI & Hypnotherapist"
-        className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 flex items-center justify-center gap-2.5 w-12 h-12 sm:w-auto sm:h-auto sm:px-4 sm:py-3 rounded-full bg-gradient-to-r from-cyan-400 via-purple-400 to-amber-300 text-slate-950 font-bold text-xs sm:text-sm shadow-xl shadow-black/60 hover:brightness-110 transition cursor-pointer"
+        aria-label="Ask The Mindcraft AI & Hypnotherapist"
+        className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex items-center justify-center gap-2 w-12 h-12 sm:w-auto sm:h-auto sm:px-4 sm:py-3 rounded-full bg-gradient-to-r from-cyan-400 via-purple-400 to-amber-300 text-slate-950 font-bold text-xs shadow-xl shadow-black/60 hover:brightness-110 transition cursor-pointer"
       >
-        <div className="relative flex items-center justify-center">
+        <div className="relative flex items-center justify-center shrink-0">
           <MessageCircle className="w-5 h-5" />
           <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-slate-950" />
         </div>
-        <span className="hidden sm:inline whitespace-nowrap">Ask Mindcraft AI</span>
+        <span className="hidden sm:inline whitespace-nowrap">Ask The Mindcraft</span>
       </button>
 
       {isOpen && (
-        <div className="fixed inset-x-3 bottom-20 sm:inset-x-auto sm:right-5 z-50 sm:w-[380px] rounded-2xl bg-[#0b1024] border border-purple-400/35 shadow-2xl shadow-black/90 overflow-hidden flex flex-col max-h-[72dvh]">
+        <div className="fixed inset-x-3 bottom-20 sm:inset-x-auto sm:right-6 z-50 sm:w-[380px] rounded-2xl bg-[#0b1024] border border-purple-400/35 shadow-2xl shadow-black/90 overflow-hidden flex flex-col max-h-[72dvh]">
           <div className="px-4 py-3 bg-gradient-to-r from-[#111836] to-[#1a1336] border-b border-white/10 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="relative shrink-0">
                 <img
                   src="/logo.png"
-                  alt="Mindcraft"
+                  alt="The Mindcraft"
                   className="w-9 h-9 rounded-xl object-cover border border-amber-400/40"
                 />
                 <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-[#0b1024]" />
               </div>
               <div className="min-w-0">
                 <h4 className="text-sm font-bold text-white leading-tight flex items-center gap-1.5 truncate">
-                  <span>Mindcraft AI & Desk</span>
+                  <span>The Mindcraft Desk</span>
                   <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 </h4>
                 <span className="text-[11px] text-emerald-300 block truncate">
@@ -314,7 +313,7 @@ export default function TherapistChat() {
                 <textarea
                   rows={3}
                   required
-                  placeholder="e.g. Why did you start Mindcraft? Or how do 1-on-1 sessions work?"
+                  placeholder="e.g. Why did you start The Mindcraft? Or how do 1-on-1 sessions work?"
                   value={firstMessage}
                   onChange={(e) => setFirstMessage(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-amber-400"
@@ -359,7 +358,7 @@ export default function TherapistChat() {
                               isAI ? 'text-cyan-300' : 'text-amber-300'
                             }`}
                           >
-                            {isAI ? 'Mindcraft AI Guide' : 'Lead Hypnotherapist'}
+                            {isAI ? 'The Mindcraft AI Guide' : 'Lead Hypnotherapist'}
                           </span>
                         )}
                         {msg.text}

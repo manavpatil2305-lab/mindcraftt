@@ -41,6 +41,9 @@ import {
   Sparkles,
   Star,
   Menu,
+  MapPin,
+  ExternalLink,
+  PlayCircle,
 } from 'lucide-react';
 
 const FALLBACK_BATCHES = [
@@ -159,9 +162,49 @@ const CARD_THEMES = {
   },
 };
 
+// Converts YouTube, YouTube Shorts, or direct MP4 URLs into embeddable players
+function parseVideoUrl(url) {
+  if (!url) return { type: 'unknown', src: '' };
+  const cleanUrl = url.trim();
+
+  // YouTube Shorts
+  const shortsMatch = cleanUrl.match(/youtube\.com\/shorts\/([a-zA-Z0-9_-]+)/);
+  if (shortsMatch && shortsMatch[1]) {
+    return {
+      type: 'youtube',
+      isShort: true,
+      src: `https://www.youtube.com/embed/${shortsMatch[1]}`,
+    };
+  }
+
+  // Standard YouTube watch or youtu.be
+  const ytMatch = cleanUrl.match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]+)/
+  );
+  if (ytMatch && ytMatch[1]) {
+    return {
+      type: 'youtube',
+      isShort: false,
+      src: `https://www.youtube.com/embed/${ytMatch[1]}`,
+    };
+  }
+
+  // Direct MP4 / WebM video link
+  return {
+    type: 'mp4',
+    isShort: false,
+    src: cleanUrl,
+  };
+}
+
 export default function HomePage() {
   const [allSessions, setAllSessions] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [googleReviews, setGoogleReviews] = useState([]);
+  const [googleMapsUrl, setGoogleMapsUrl] = useState('');
+  const [googleBadgeText, setGoogleBadgeText] = useState('');
+  const [promoVideos, setPromoVideos] = useState([]);
+
   const [selectedSession, setSelectedSession] = useState(null);
   const [formData, setFormData] = useState({ name: '', whatsapp: '', email: '' });
   const [submitting, setSubmitting] = useState(false);
@@ -178,7 +221,6 @@ export default function HomePage() {
   const [lookupLoading, setLookupLoading] = useState(false);
   const [uncleImgSrc, setUncleImgSrc] = useState('/uncle.jpg');
 
-  // Client Rating Form State inside My Sessions
   const [ratingTargetId, setRatingTargetId] = useState(null);
   const [ratingStars, setRatingStars] = useState(5);
   const [ratingComment, setRatingComment] = useState('');
@@ -186,32 +228,56 @@ export default function HomePage() {
   const [ratedIds, setRatedIds] = useState([]);
 
   useEffect(() => {
-    const q = query(collection(db, 'batches'), orderBy('createdAt', 'desc'));
-    const unsub = onSnapshot(
-      q,
+    const unsubBatches = onSnapshot(
+      query(collection(db, 'batches'), orderBy('createdAt', 'desc')),
       (snapshot) => {
-        const docs = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-        setAllSessions(docs);
+        setAllSessions(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
       },
-      () => {
-        setAllSessions([]);
-      }
+      () => setAllSessions([])
     );
 
-    const revQ = query(collection(db, 'reviews'), orderBy('createdAt', 'desc'));
     const unsubRev = onSnapshot(
-      revQ,
+      query(collection(db, 'reviews'), orderBy('createdAt', 'desc')),
       (snapshot) => {
         setReviews(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
       },
-      () => {
-        setReviews([]);
-      }
+      () => setReviews([])
+    );
+
+    const unsubGoogleRevs = onSnapshot(
+      query(collection(db, 'google_reviews'), orderBy('createdAt', 'desc')),
+      (snapshot) => {
+        setGoogleReviews(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => setGoogleReviews([])
+    );
+
+    const unsubVideos = onSnapshot(
+      query(collection(db, 'promo_videos'), orderBy('createdAt', 'desc')),
+      (snapshot) => {
+        setPromoVideos(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => setPromoVideos([])
+    );
+
+    const unsubMapsSettings = onSnapshot(
+      doc(db, 'settings', 'googleMaps'),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          setGoogleMapsUrl(data.googleMapsUrl || '');
+          setGoogleBadgeText(data.googleBadgeText || '');
+        }
+      },
+      () => {}
     );
 
     return () => {
-      unsub();
+      unsubBatches();
       unsubRev();
+      unsubGoogleRevs();
+      unsubVideos();
+      unsubMapsSettings();
     };
   }, []);
 
@@ -381,10 +447,13 @@ export default function HomePage() {
   const displayedPrivateTopics =
     livePrivateTopics.length > 0 ? livePrivateTopics : FALLBACK_PRIVATE_TOPICS;
 
+  const totalReviewCount = googleReviews.length + reviews.length;
   const overallAvg =
-    reviews.length > 0
+    totalReviewCount > 0
       ? (
-          reviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) / reviews.length
+          (googleReviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) +
+            reviews.reduce((s, r) => s + (Number(r.rating) || 0), 0)) /
+          totalReviewCount
         ).toFixed(1)
       : null;
   const overallPct = overallAvg ? Math.round((Number(overallAvg) / 5) * 100) : null;
@@ -398,20 +467,20 @@ export default function HomePage() {
         <div className="absolute bottom-1/4 left-1/3 w-[480px] h-[480px] rounded-full bg-amber-500/10 blur-[140px]" />
       </div>
 
-      {/* Responsive Navbar (Desktop + Mobile Menu Drawer) */}
+      {/* Responsive Navbar */}
       <nav className="sticky top-0 z-40 backdrop-blur-xl bg-[#060814]/85 border-b border-white/10">
         <div className="max-w-6xl mx-auto px-4 sm:px-5 h-16 flex items-center justify-between gap-2">
           <a href="#" className="flex items-center gap-2.5 group shrink-0">
             <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border border-cyan-400/40 bg-[#0c1226] shadow-md shadow-purple-500/20 group-hover:scale-105 transition">
               <img
                 src="/logo.png"
-                alt="Mindcraft Logo"
+                alt="The Mindcraft Logo"
                 className="w-full h-full object-cover"
               />
             </div>
             <div>
-              <span className="text-lg sm:text-xl font-extrabold tracking-wide bg-gradient-to-r from-cyan-300 via-purple-300 to-amber-300 bg-clip-text text-transparent block leading-none">
-                Mindcraft
+              <span className="text-base sm:text-xl font-extrabold tracking-wide bg-gradient-to-r from-cyan-300 via-purple-300 to-amber-300 bg-clip-text text-transparent block leading-none">
+                The Mindcraft
               </span>
               <span className="text-[9px] sm:text-[10px] tracking-widest uppercase text-slate-400 block mt-0.5">
                 Hypnotherapy
@@ -419,8 +488,8 @@ export default function HomePage() {
             </div>
           </a>
 
-          {/* Desktop Navigation Links */}
-          <div className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300">
+          {/* Desktop Links */}
+          <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-300">
             <a href="#batches" className="hover:text-cyan-300 transition">
               Group Batches
             </a>
@@ -430,7 +499,12 @@ export default function HomePage() {
             <a href="#story" className="hover:text-amber-300 transition">
               Our Story
             </a>
-            {reviews.length > 0 && (
+            {promoVideos.length > 0 && (
+              <a href="#videos" className="hover:text-purple-300 transition">
+                Videos
+              </a>
+            )}
+            {(totalReviewCount > 0 || googleMapsUrl) && (
               <a href="#reviews" className="hover:text-amber-300 transition">
                 Reviews
               </a>
@@ -440,7 +514,6 @@ export default function HomePage() {
             </a>
           </div>
 
-          {/* Action Buttons + Mobile Menu Toggle */}
           <div className="flex items-center gap-2">
             <button
               onClick={() => setShowMySessions(true)}
@@ -463,7 +536,7 @@ export default function HomePage() {
 
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              aria-label="Toggle Navigation Menu"
+              aria-label="Toggle Menu"
               className="md:hidden p-2 rounded-xl bg-white/[0.06] border border-white/15 text-slate-200 hover:text-white cursor-pointer"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -471,7 +544,7 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Mobile Slide-Down Drawer (Restores all sections & actions on phones) */}
+        {/* Mobile Menu Drawer */}
         {mobileMenuOpen && (
           <div className="md:hidden bg-[#090d1f]/98 border-b border-white/10 px-5 py-4 space-y-2 backdrop-blur-xl">
             <a
@@ -495,13 +568,22 @@ export default function HomePage() {
             >
               Founder&apos;s Story & Mission
             </a>
-            {reviews.length > 0 && (
+            {promoVideos.length > 0 && (
+              <a
+                href="#videos"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block py-2.5 px-3 rounded-xl text-sm font-semibold text-slate-200 hover:bg-white/5 hover:text-purple-300"
+              >
+                Promotional Videos
+              </a>
+            )}
+            {(totalReviewCount > 0 || googleMapsUrl) && (
               <a
                 href="#reviews"
                 onClick={() => setMobileMenuOpen(false)}
                 className="block py-2.5 px-3 rounded-xl text-sm font-semibold text-slate-200 hover:bg-white/5 hover:text-amber-300"
               >
-                Client Ratings & Reviews
+                Google & Client Reviews
               </a>
             )}
             <a
@@ -536,10 +618,10 @@ export default function HomePage() {
           <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.06] border border-purple-400/35 text-cyan-200 text-[11px] sm:text-xs font-medium mb-5 backdrop-blur-md">
             <img
               src="/logo.png"
-              alt="Mindcraft"
+              alt="The Mindcraft"
               className="w-4 h-4 rounded-full object-cover shrink-0"
             />
-            <span>Guided Clinical Hypnotherapy & Subconscious Coaching</span>
+            <span>The Mindcraft • Clinical Hypnotherapy & Subconscious Coaching</span>
             {overallAvg && (
               <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 font-bold">
                 {overallAvg} ★ ({overallPct}% Satisfaction)
@@ -558,7 +640,8 @@ export default function HomePage() {
 
           <p className="mt-4 sm:mt-5 text-sm sm:text-base md:text-lg text-slate-200/90 max-w-2xl mx-auto leading-relaxed">
             Join live guided hypnotherapy batches or book confidential 1-on-1 sessions
-            to quiet overthinking, restore deep sleep, and unlock calm mental clarity.
+            at The Mindcraft to quiet overthinking, restore deep sleep, and unlock calm
+            mental clarity.
           </p>
 
           {/* Interactive 24s Guided Calm Pill */}
@@ -828,7 +911,7 @@ export default function HomePage() {
                   <img
                     src={uncleImgSrc}
                     onError={() => setUncleImgSrc('/logo.png')}
-                    alt="Founder & Clinical Hypnotherapist at Mindcraft"
+                    alt="Founder & Clinical Hypnotherapist at The Mindcraft"
                     className="w-full h-full object-cover"
                   />
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#060814] via-[#060814]/85 to-transparent p-4 text-left">
@@ -836,7 +919,7 @@ export default function HomePage() {
                       Founder & Lead Practitioner
                     </span>
                     <h3 className="text-base sm:text-lg font-extrabold text-white">
-                      Mindcraft Clinical Hypnotherapy
+                      The Mindcraft Clinical Hypnotherapy
                     </h3>
                   </div>
                 </div>
@@ -849,7 +932,7 @@ export default function HomePage() {
               </div>
 
               <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white leading-tight">
-                Why Mindcraft Was Created:{' '}
+                Why The Mindcraft Was Created:{' '}
                 <span className="bg-gradient-to-r from-cyan-300 to-amber-300 bg-clip-text text-transparent">
                   Bringing Clarity to the Subconscious Mind
                 </span>
@@ -866,9 +949,10 @@ export default function HomePage() {
               </blockquote>
 
               <p className="text-xs sm:text-sm md:text-base text-slate-300 leading-relaxed">
-                Mindcraft began with a simple observation: countless people carry daily
-                stress, sleepless nights, self-doubt, and emotional fatigue simply because
-                no one ever taught them how to guide their own subconscious patterns.
+                The Mindcraft began with a simple observation: countless people carry
+                daily stress, sleepless nights, self-doubt, and emotional fatigue simply
+                because no one ever taught them how to guide their own subconscious
+                patterns.
               </p>
 
               <p className="text-xs sm:text-sm md:text-base text-slate-300 leading-relaxed">
@@ -893,24 +977,145 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Verified Client Ratings & Promotional Reviews Showcase */}
-      {reviews.length > 0 && (
+      {/* Promotional Videos Showcase (Managed via /admin) */}
+      {promoVideos.length > 0 && (
+        <section id="videos" className="relative z-10 max-w-6xl mx-auto px-4 sm:px-5 pb-16 sm:pb-20">
+          <div className="mb-8 sm:mb-10">
+            <span className="text-purple-300 text-xs font-bold uppercase tracking-widest flex items-center gap-1.5">
+              <PlayCircle className="w-4 h-4" /> Insights & Session Previews
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
+              Watch The Mindcraft in Action
+            </h2>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {promoVideos.map((vid) => {
+              const parsed = parseVideoUrl(vid.videoUrl);
+              return (
+                <div
+                  key={vid.id}
+                  className="rounded-2xl bg-[#0b1024] border border-purple-400/25 overflow-hidden flex flex-col justify-between shadow-lg"
+                >
+                  <div className="bg-black flex items-center justify-center">
+                    {parsed.type === 'youtube' ? (
+                      <div
+                        className={`w-full ${
+                          parsed.isShort ? 'aspect-[9/16] max-h-[420px]' : 'aspect-video'
+                        }`}
+                      >
+                        <iframe
+                          src={parsed.src}
+                          title={vid.title}
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                          className="w-full h-full border-0"
+                        />
+                      </div>
+                    ) : (
+                      <video
+                        src={parsed.src}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="w-full max-h-[420px] object-contain"
+                      />
+                    )}
+                  </div>
+
+                  <div className="p-4 border-t border-white/10">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-300 block">
+                      {vid.tag}
+                    </span>
+                    <h3 className="text-sm sm:text-base font-bold text-white mt-1">
+                      {vid.title}
+                    </h3>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Google Maps Reviews & Verified Participant Ratings Section */}
+      {(totalReviewCount > 0 || googleMapsUrl) && (
         <section id="reviews" className="relative z-10 max-w-6xl mx-auto px-4 sm:px-5 pb-16 sm:pb-20">
           <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 sm:mb-10 gap-4">
             <div>
               <span className="text-amber-300 text-xs font-bold uppercase tracking-widest">
-                Verified Participant Experiences
+                Google Maps & Verified Client Feedback
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
-                Rated {overallAvg} / 5.0 ★ by Our Clients
+                {overallAvg
+                  ? `Rated ${overallAvg} / 5.0 ★ by Our Clients`
+                  : 'Trusted on Google Maps'}
               </h2>
             </div>
-            <div className="self-start md:self-auto px-4 py-2 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-bold">
-              {overallPct}% Overall Satisfaction Score ({reviews.length} Reviews)
+
+            <div className="flex flex-wrap items-center gap-3">
+              {overallPct && (
+                <div className="px-4 py-2 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-bold">
+                  {overallPct}% Satisfaction ({totalReviewCount} Reviews)
+                </div>
+              )}
+
+              {googleMapsUrl && (
+                <a
+                  href={googleMapsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-4 py-2 rounded-full bg-white text-slate-950 font-bold text-xs flex items-center gap-1.5 hover:bg-amber-200 transition shadow-md"
+                >
+                  <MapPin className="w-3.5 h-3.5 text-red-600" />
+                  <span>{googleBadgeText || 'View on Google Maps'}</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
             </div>
           </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+            {/* Google Maps Reviews First */}
+            {googleReviews.map((gr) => (
+              <div
+                key={gr.id}
+                className="p-5 sm:p-6 rounded-2xl bg-gradient-to-b from-white/[0.06] to-[#0b1024] border border-emerald-400/30 flex flex-col justify-between gap-4"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="text-amber-300 text-sm">
+                      {'★'.repeat(gr.rating)}
+                      {'☆'.repeat(5 - gr.rating)}
+                    </div>
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold flex items-center gap-1">
+                      <MapPin className="w-3 h-3" /> Google Review
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-200 leading-relaxed italic">
+                    &ldquo;{gr.reviewText}&rdquo;
+                  </p>
+                </div>
+
+                <div className="border-t border-white/10 pt-3 flex items-center justify-between">
+                  <span className="font-bold text-sm text-white">
+                    {gr.reviewerName}
+                  </span>
+                  {googleMapsUrl && (
+                    <a
+                      href={googleMapsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] text-cyan-300 hover:underline"
+                    >
+                      Verified on Maps
+                    </a>
+                  )}
+                </div>
+              </div>
+            ))}
+
+            {/* Session Participant Reviews */}
             {reviews.slice(0, 6).map((rev) => (
               <div
                 key={rev.id}
@@ -979,19 +1184,19 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Branded Footer with Bottom Clearance for Floating Chat Icon */}
+      {/* Branded Footer */}
       <footer className="relative z-10 border-t border-white/10 bg-[#050711] pt-10 pb-24 sm:py-12 px-4 sm:px-5">
         <div className="max-w-6xl mx-auto space-y-6">
           <div className="flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <img
                 src="/logo.png"
-                alt="Mindcraft Logo"
+                alt="The Mindcraft Logo"
                 className="w-9 h-9 rounded-lg object-cover border border-white/15"
               />
               <div>
                 <span className="font-bold text-sm bg-gradient-to-r from-cyan-300 to-amber-300 bg-clip-text text-transparent block">
-                  Mindcraft Hypnotherapy
+                  The Mindcraft Hypnotherapy
                 </span>
                 <span className="text-[11px] text-slate-400">
                   Guided Subconscious Coaching & Clinical Hypnotherapy
@@ -1000,6 +1205,16 @@ export default function HomePage() {
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-6 text-xs font-medium text-slate-300">
+              {googleMapsUrl && (
+                <a
+                  href={googleMapsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-emerald-300 transition flex items-center gap-1"
+                >
+                  <MapPin className="w-3.5 h-3.5 text-emerald-400" /> Google Maps
+                </a>
+              )}
               <Link href="/terms" className="hover:text-amber-300 transition">
                 Terms & Conditions
               </Link>
@@ -1013,7 +1228,7 @@ export default function HomePage() {
           </div>
 
           <div className="border-t border-white/5 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-500">
-            <p>© 2026 Mindcraft Hypnotherapy & Wellness. All rights reserved.</p>
+            <p>© 2026 The Mindcraft Hypnotherapy & Wellness. All rights reserved.</p>
             <p className="text-center sm:text-right max-w-md">
               Wellness Notice: Hypnotherapy sessions are educational and complementary
               mind-wellness practices and do not replace medical or psychiatric treatment.
@@ -1022,7 +1237,7 @@ export default function HomePage() {
         </div>
       </footer>
 
-      {/* Responsive Enrollment Modal */}
+      {/* Enrollment Modal */}
       {selectedSession && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
           <div className="bg-[#0b1024] border border-purple-400/30 rounded-2xl max-w-md w-full p-5 sm:p-6 relative shadow-2xl shadow-purple-950/40 max-h-[88dvh] overflow-y-auto">
@@ -1038,14 +1253,14 @@ export default function HomePage() {
                 <div className="flex items-center gap-3 mb-3 pr-6">
                   <img
                     src="/logo.png"
-                    alt="Mindcraft"
+                    alt="The Mindcraft"
                     className="w-10 h-10 rounded-xl object-cover border border-cyan-400/30 shrink-0"
                   />
                   <div>
                     <span className="text-[11px] text-amber-300 font-bold uppercase tracking-wider block">
                       {selectedSession.sessionType === 'one-on-one'
-                        ? 'Private 1-on-1 Booking'
-                        : 'Batch Enrollment'}
+                        ? 'The Mindcraft • 1-on-1 Booking'
+                        : 'The Mindcraft • Batch Enrollment'}
                     </span>
                     <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
                       {selectedSession.title}
@@ -1102,7 +1317,7 @@ export default function HomePage() {
                   </div>
 
                   <p className="text-[11px] text-slate-400 leading-relaxed">
-                    By confirming, you agree to our{' '}
+                    By confirming, you agree to The Mindcraft{' '}
                     <Link href="/terms" target="_blank" className="text-cyan-300 underline">
                       Terms & Wellness Disclaimer
                     </Link>
@@ -1141,7 +1356,7 @@ export default function HomePage() {
                 <div className="relative w-16 h-16 mx-auto mb-3">
                   <img
                     src="/logo.png"
-                    alt="Mindcraft"
+                    alt="The Mindcraft"
                     className="w-16 h-16 rounded-2xl object-cover border border-emerald-400/50"
                   />
                   <CheckCircle2 className="w-6 h-6 text-emerald-400 bg-[#0b1024] rounded-full absolute -bottom-1 -right-1" />
@@ -1184,7 +1399,7 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Responsive My Sessions Portal Modal (With Post-Session Rating Form) */}
+      {/* My Sessions Portal Modal */}
       {showMySessions && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
           <div className="bg-[#0b1024] border border-cyan-400/30 rounded-2xl max-w-lg w-full p-5 sm:p-6 relative max-h-[88dvh] overflow-y-auto shadow-2xl">
@@ -1198,12 +1413,12 @@ export default function HomePage() {
             <div className="flex items-center gap-3 pr-6">
               <img
                 src="/logo.png"
-                alt="Mindcraft"
+                alt="The Mindcraft"
                 className="w-9 h-9 rounded-xl object-cover border border-cyan-400/30 shrink-0"
               />
               <div>
                 <span className="text-[11px] text-cyan-300 font-bold uppercase tracking-wider block">
-                  Student Access Portal
+                  The Mindcraft Portal
                 </span>
                 <h3 className="text-lg sm:text-xl font-bold text-white">
                   My Enrolled Sessions
@@ -1353,7 +1568,7 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Floating 1-on-1 Chat with Mindcraft AI & Hypnotherapist */}
+      {/* Floating 1-on-1 Chat */}
       <TherapistChat />
     </main>
   );

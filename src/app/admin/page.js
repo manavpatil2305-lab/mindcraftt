@@ -12,6 +12,7 @@ import {
   addDoc,
   onSnapshot,
   doc,
+  setDoc,
   updateDoc,
   deleteDoc,
   serverTimestamp,
@@ -35,6 +36,8 @@ import {
   Send,
   Star,
   ChevronLeft,
+  MapPin,
+  Film,
 } from 'lucide-react';
 
 export default function AdminDashboard() {
@@ -50,6 +53,27 @@ export default function AdminDashboard() {
   const [reviews, setReviews] = useState([]);
   const [saving, setSaving] = useState(false);
 
+  // Google Maps & Promo Videos State
+  const [googleMapsUrl, setGoogleMapsUrl] = useState('');
+  const [googleBadgeText, setGoogleBadgeText] = useState('5.0 ★ Rated on Google Maps');
+  const [savingMapsSettings, setSavingMapsSettings] = useState(false);
+
+  const [googleReviews, setGoogleReviews] = useState([]);
+  const [newGoogleRev, setNewGoogleRev] = useState({
+    reviewerName: '',
+    rating: 5,
+    timeAgo: 'Google Review',
+    reviewText: '',
+  });
+
+  const [promoVideos, setPromoVideos] = useState([]);
+  const [newVideo, setNewVideo] = useState({
+    title: '',
+    tag: 'Client Insight',
+    videoUrl: '',
+  });
+
+  // 1-on-1 Live Chats State
   const [chats, setChats] = useState([]);
   const [selectedChat, setSelectedChat] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
@@ -81,43 +105,67 @@ export default function AdminDashboard() {
   useEffect(() => {
     if (!user) return;
 
-    const batchesQuery = query(
-      collection(db, 'batches'),
-      orderBy('createdAt', 'desc')
+    const unsubBatches = onSnapshot(
+      query(collection(db, 'batches'), orderBy('createdAt', 'desc')),
+      (snapshot) => {
+        setSessions(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      }
     );
-    const unsubBatches = onSnapshot(batchesQuery, (snapshot) => {
-      setSessions(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
-    });
 
-    const enrollQuery = query(
-      collection(db, 'enrollments'),
-      orderBy('createdAt', 'desc')
+    const unsubEnroll = onSnapshot(
+      query(collection(db, 'enrollments'), orderBy('createdAt', 'desc')),
+      (snapshot) => {
+        setEnrollments(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      }
     );
-    const unsubEnroll = onSnapshot(enrollQuery, (snapshot) => {
-      setEnrollments(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
-    });
 
-    const chatsQuery = query(
-      collection(db, 'chats'),
-      orderBy('updatedAt', 'desc')
+    const unsubChats = onSnapshot(
+      query(collection(db, 'chats'), orderBy('updatedAt', 'desc')),
+      (snapshot) => {
+        setChats(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      }
     );
-    const unsubChats = onSnapshot(chatsQuery, (snapshot) => {
-      setChats(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
-    });
 
-    const reviewsQuery = query(
-      collection(db, 'reviews'),
-      orderBy('createdAt', 'desc')
+    const unsubReviews = onSnapshot(
+      query(collection(db, 'reviews'), orderBy('createdAt', 'desc')),
+      (snapshot) => {
+        setReviews(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      }
     );
-    const unsubReviews = onSnapshot(reviewsQuery, (snapshot) => {
-      setReviews(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
-    });
+
+    const unsubGoogleRevs = onSnapshot(
+      query(collection(db, 'google_reviews'), orderBy('createdAt', 'desc')),
+      (snapshot) => {
+        setGoogleReviews(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      }
+    );
+
+    const unsubVideos = onSnapshot(
+      query(collection(db, 'promo_videos'), orderBy('createdAt', 'desc')),
+      (snapshot) => {
+        setPromoVideos(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      }
+    );
+
+    const unsubSettings = onSnapshot(
+      doc(db, 'settings', 'googleMaps'),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          if (data.googleMapsUrl) setGoogleMapsUrl(data.googleMapsUrl);
+          if (data.googleBadgeText) setGoogleBadgeText(data.googleBadgeText);
+        }
+      }
+    );
 
     return () => {
       unsubBatches();
       unsubEnroll();
       unsubChats();
       unsubReviews();
+      unsubGoogleRevs();
+      unsubVideos();
+      unsubSettings();
     };
   }, [user]);
 
@@ -137,6 +185,82 @@ export default function AdminDashboard() {
 
     return () => unsubMsgs();
   }, [selectedChat]);
+
+  const handleSaveGoogleSettings = async (e) => {
+    e.preventDefault();
+    setSavingMapsSettings(true);
+    try {
+      await setDoc(
+        doc(db, 'settings', 'googleMaps'),
+        {
+          googleMapsUrl: googleMapsUrl.trim(),
+          googleBadgeText: googleBadgeText.trim(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      alert('Google Maps settings saved!');
+    } catch (err) {
+      alert('Error saving Google Maps settings: ' + err.message);
+    }
+    setSavingMapsSettings(false);
+  };
+
+  const handleAddGoogleReview = async (e) => {
+    e.preventDefault();
+    if (!newGoogleRev.reviewerName.trim() || !newGoogleRev.reviewText.trim()) return;
+    try {
+      await addDoc(collection(db, 'google_reviews'), {
+        reviewerName: newGoogleRev.reviewerName.trim(),
+        rating: Number(newGoogleRev.rating),
+        timeAgo: newGoogleRev.timeAgo.trim() || 'Google Review',
+        reviewText: newGoogleRev.reviewText.trim(),
+        createdAt: serverTimestamp(),
+      });
+      setNewGoogleRev({
+        reviewerName: '',
+        rating: 5,
+        timeAgo: 'Google Review',
+        reviewText: '',
+      });
+    } catch (err) {
+      alert('Error adding Google review: ' + err.message);
+    }
+  };
+
+  const handleDeleteGoogleReview = async (id) => {
+    if (!confirm('Remove this Google Maps review?')) return;
+    try {
+      await deleteDoc(doc(db, 'google_reviews', id));
+    } catch (err) {
+      alert('Error: ' + err.message);
+    }
+  };
+
+  const handleAddPromoVideo = async (e) => {
+    e.preventDefault();
+    if (!newVideo.title.trim() || !newVideo.videoUrl.trim()) return;
+    try {
+      await addDoc(collection(db, 'promo_videos'), {
+        title: newVideo.title.trim(),
+        tag: newVideo.tag.trim() || 'Promo Video',
+        videoUrl: newVideo.videoUrl.trim(),
+        createdAt: serverTimestamp(),
+      });
+      setNewVideo({ title: '', tag: 'Client Insight', videoUrl: '' });
+    } catch (err) {
+      alert('Error adding video: ' + err.message);
+    }
+  };
+
+  const handleDeletePromoVideo = async (id) => {
+    if (!confirm('Delete this promotional video from the website?')) return;
+    try {
+      await deleteDoc(doc(db, 'promo_videos', id));
+    } catch (err) {
+      alert('Error deleting video: ' + err.message);
+    }
+  };
 
   const handleOpenChat = async (chat) => {
     setSelectedChat(chat);
@@ -296,7 +420,7 @@ export default function AdminDashboard() {
   if (authLoading) {
     return (
       <div className="min-h-screen bg-[#060814] flex items-center justify-center text-cyan-300 text-sm">
-        Loading Mindcraft Admin...
+        Loading The Mindcraft Admin...
       </div>
     );
   }
@@ -308,14 +432,14 @@ export default function AdminDashboard() {
           <div className="flex flex-col items-center text-center mb-6">
             <img
               src="/logo.png"
-              alt="Mindcraft Logo"
+              alt="The Mindcraft Logo"
               className="w-16 h-16 rounded-2xl object-cover border border-amber-400/40 mb-3"
             />
             <span className="text-xs font-bold uppercase tracking-widest text-amber-300">
               Practitioner Control Room
             </span>
             <h1 className="text-2xl font-extrabold text-white mt-1">
-              Mindcraft Admin Login
+              The Mindcraft Admin
             </h1>
           </div>
 
@@ -331,7 +455,7 @@ export default function AdminDashboard() {
               <input
                 type="email"
                 required
-                placeholder="admin@mindcraft.in"
+                placeholder="admin@themindcraft.in"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/15 text-sm focus:outline-none focus:border-cyan-400"
@@ -376,15 +500,16 @@ export default function AdminDashboard() {
   const oneOnOneCount = sessions.filter((s) => s.sessionType === 'one-on-one').length;
   const unreadChatsCount = chats.filter((c) => c.unreadByAdmin).length;
 
+  const allCombinedReviews = [...googleReviews, ...reviews];
   const avgRating =
-    reviews.length > 0
+    allCombinedReviews.length > 0
       ? (
-          reviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) /
-          reviews.length
+          allCombinedReviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0) /
+          allCombinedReviews.length
         ).toFixed(1)
       : '0.0';
   const ratingPercentage =
-    reviews.length > 0 ? Math.round((Number(avgRating) / 5) * 100) : 0;
+    allCombinedReviews.length > 0 ? Math.round((Number(avgRating) / 5) * 100) : 0;
 
   const batchRatingStats = sessions.map((session) => {
     const sessionReviews = reviews.filter(
@@ -405,18 +530,18 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-[#060814] text-slate-100 pb-20">
-      {/* Responsive Top Bar */}
+      {/* Top Bar */}
       <header className="sticky top-0 z-30 bg-[#060814]/90 backdrop-blur-xl border-b border-white/10">
         <div className="max-w-6xl mx-auto px-4 sm:px-5 h-16 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/logo.png"
-              alt="Mindcraft"
+              alt="The Mindcraft"
               className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-cover border border-amber-400/40 shrink-0"
             />
             <div className="min-w-0">
               <span className="font-extrabold text-sm sm:text-base text-white block leading-none truncate">
-                Mindcraft Admin
+                The Mindcraft Admin
               </span>
               <span className="text-[10px] sm:text-[11px] text-emerald-400 block truncate mt-0.5">
                 ● Live Database & AI Desk
@@ -472,10 +597,10 @@ export default function AdminDashboard() {
           </div>
 
           <div className="p-4 sm:p-5 rounded-2xl bg-white/[0.03] border border-white/10">
-            <span className="text-xs text-slate-400">Avg Rating</span>
+            <span className="text-xs text-slate-400">Overall Rating</span>
             <div className="text-xl sm:text-2xl font-extrabold text-amber-300 mt-1 flex items-center gap-1.5">
               <span>{avgRating} ★</span>
-              {reviews.length > 0 && (
+              {allCombinedReviews.length > 0 && (
                 <span className="text-xs font-bold text-emerald-300">
                   ({ratingPercentage}%)
                 </span>
@@ -484,14 +609,14 @@ export default function AdminDashboard() {
           </div>
 
           <div className="p-4 sm:p-5 rounded-2xl bg-white/[0.03] border border-white/10">
-            <span className="text-xs text-slate-400">1-on-1 Chats</span>
+            <span className="text-xs text-slate-400">Promo Videos</span>
             <div className="text-xl sm:text-2xl font-extrabold text-sky-300 mt-1">
-              {chats.length}
+              {promoVideos.length}
             </div>
           </div>
         </div>
 
-        {/* Horizontally Scrollable Navigation Tabs on Mobile */}
+        {/* Navigation Tabs */}
         <div className="flex overflow-x-auto gap-2.5 mb-8 border-b border-white/10 pb-4">
           <button
             onClick={() => setActiveTab('sessions')}
@@ -502,6 +627,18 @@ export default function AdminDashboard() {
             }`}
           >
             Batches & 1-on-1 ({sessions.length})
+          </button>
+
+          <button
+            onClick={() => setActiveTab('promo')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              activeTab === 'promo'
+                ? 'bg-gradient-to-r from-amber-300 to-emerald-400 text-slate-950'
+                : 'bg-white/5 text-slate-300 hover:bg-white/10'
+            }`}
+          >
+            <Film className="w-4 h-4" />
+            <span>Google Reviews & Videos</span>
           </button>
 
           <button
@@ -541,7 +678,7 @@ export default function AdminDashboard() {
             }`}
           >
             <Star className="w-4 h-4" />
-            <span>Ratings ({reviews.length})</span>
+            <span>Session Ratings ({reviews.length})</span>
           </button>
         </div>
 
@@ -909,7 +1046,254 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* TAB 2: ENROLLED STUDENTS & BOOKINGS */}
+        {/* TAB 2: GOOGLE MAPS REVIEWS & PROMOTIONAL VIDEOS */}
+        {activeTab === 'promo' && (
+          <div className="grid lg:grid-cols-2 gap-8">
+            {/* Left Column: Google Maps Link + Google Reviews */}
+            <div className="space-y-6">
+              <div className="rounded-2xl bg-[#0b1024] border border-emerald-400/25 p-5 sm:p-6">
+                <h2 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-2 mb-4">
+                  <MapPin className="w-5 h-5 text-emerald-400" /> Google Maps Profile Link
+                </h2>
+
+                <form onSubmit={handleSaveGoogleSettings} className="space-y-3 text-sm">
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">
+                      Google Maps Review / Location URL
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="https://maps.app.goo.gl/... or Google Review link"
+                      value={googleMapsUrl}
+                      onChange={(e) => setGoogleMapsUrl(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 focus:outline-none focus:border-emerald-400 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">
+                      Google Rating Badge Text
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="5.0 ★ Rated on Google Maps"
+                      value={googleBadgeText}
+                      onChange={(e) => setGoogleBadgeText(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 focus:outline-none focus:border-emerald-400 text-xs"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={savingMapsSettings}
+                    className="w-full py-2.5 rounded-xl font-bold text-xs bg-emerald-400 text-slate-950 hover:brightness-110 transition cursor-pointer"
+                  >
+                    {savingMapsSettings ? 'Saving...' : 'Save Google Maps Link'}
+                  </button>
+                </form>
+              </div>
+
+              {/* Add Google Maps Review Form */}
+              <div className="rounded-2xl bg-[#0b1024] border border-amber-400/25 p-5 sm:p-6">
+                <h3 className="text-base font-extrabold text-white flex items-center gap-2 mb-4">
+                  <Star className="w-5 h-5 text-amber-300" /> Add Google Maps Review
+                </h3>
+
+                <form onSubmit={handleAddGoogleReview} className="space-y-3 text-sm">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1">
+                        Client Name
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Rohan Sharma"
+                        value={newGoogleRev.reviewerName}
+                        onChange={(e) =>
+                          setNewGoogleRev({ ...newGoogleRev, reviewerName: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1">
+                        Stars (1 to 5)
+                      </label>
+                      <select
+                        value={newGoogleRev.rating}
+                        onChange={(e) =>
+                          setNewGoogleRev({ ...newGoogleRev, rating: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2 rounded-xl bg-[#111730] border border-white/15 text-xs focus:outline-none focus:border-amber-400"
+                      >
+                        <option value={5}>5 Stars (★★★★★)</option>
+                        <option value={4}>4 Stars (★★★★☆)</option>
+                        <option value={3}>3 Stars (★★★☆☆)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">
+                      Google Review Text
+                    </label>
+                    <textarea
+                      rows={3}
+                      required
+                      placeholder="Paste the client's Google Maps review here..."
+                      value={newGoogleRev.reviewText}
+                      onChange={(e) =>
+                        setNewGoogleRev({ ...newGoogleRev, reviewText: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-amber-300 to-cyan-400 text-slate-950 hover:brightness-110 transition cursor-pointer"
+                  >
+                    Publish Google Review to Website
+                  </button>
+                </form>
+
+                {/* List of Published Google Reviews */}
+                {googleReviews.length > 0 && (
+                  <div className="mt-5 pt-4 border-t border-white/10 space-y-2.5">
+                    {googleReviews.map((gr) => (
+                      <div
+                        key={gr.id}
+                        className="p-3 rounded-xl bg-white/5 border border-white/10 flex items-start justify-between gap-2"
+                      >
+                        <div>
+                          <div className="text-xs font-bold text-white">
+                            {gr.reviewerName}{' '}
+                            <span className="text-amber-300">
+                              ({'★'.repeat(gr.rating)})
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-300 mt-1">{gr.reviewText}</p>
+                        </div>
+                        <button
+                          onClick={() => handleDeleteGoogleReview(gr.id)}
+                          className="p-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/30 text-red-300 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Right Column: Promotional Videos Manager */}
+            <div className="space-y-6">
+              <div className="rounded-2xl bg-[#0b1024] border border-purple-400/25 p-5 sm:p-6">
+                <h2 className="text-base sm:text-lg font-extrabold text-white flex items-center gap-2 mb-2">
+                  <Film className="w-5 h-5 text-purple-300" /> Publish Promotional Video
+                </h2>
+                <p className="text-xs text-slate-400 mb-4">
+                  Paste any YouTube video, YouTube Shorts link, or direct MP4 video link
+                  to showcase short promotional clips on the website.
+                </p>
+
+                <form onSubmit={handleAddPromoVideo} className="space-y-3 text-sm">
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">
+                      Video Title
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. How Self-Hypnosis Calms Overthinking in 5 Mins"
+                      value={newVideo.title}
+                      onChange={(e) =>
+                        setNewVideo({ ...newVideo, title: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-purple-400"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">
+                      Category Tag
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Client Story / Guided Tip / Batch Preview"
+                      value={newVideo.tag}
+                      onChange={(e) => setNewVideo({ ...newVideo, tag: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-purple-400"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">
+                      Video Link (YouTube / YouTube Shorts / MP4)
+                    </label>
+                    <input
+                      type="url"
+                      required
+                      placeholder="https://www.youtube.com/shorts/... or https://youtu.be/..."
+                      value={newVideo.videoUrl}
+                      onChange={(e) =>
+                        setNewVideo({ ...newVideo, videoUrl: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-xs focus:outline-none focus:border-cyan-400"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full py-3 rounded-xl font-bold text-xs bg-gradient-to-r from-purple-400 via-cyan-400 to-amber-300 text-slate-950 hover:brightness-110 transition cursor-pointer"
+                  >
+                    Publish Video to Website
+                  </button>
+                </form>
+
+                {/* List of Published Videos */}
+                <div className="mt-6 pt-4 border-t border-white/10 space-y-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Active Promotional Videos ({promoVideos.length})
+                  </h3>
+                  {promoVideos.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      No promotional videos added yet.
+                    </p>
+                  ) : (
+                    promoVideos.map((vid) => (
+                      <div
+                        key={vid.id}
+                        className="p-3.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-bold text-purple-300 uppercase">
+                            {vid.tag}
+                          </span>
+                          <h4 className="text-xs font-bold text-white truncate">
+                            {vid.title}
+                          </h4>
+                          <p className="text-[11px] text-slate-400 truncate">
+                            {vid.videoUrl}
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => handleDeletePromoVideo(vid.id)}
+                          className="p-2 rounded-lg bg-red-500/15 hover:bg-red-500/30 text-red-300 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: ENROLLED STUDENTS & BOOKINGS */}
         {activeTab === 'students' && (
           <div className="space-y-4">
             <h2 className="text-base sm:text-lg font-extrabold text-white">
@@ -974,7 +1358,7 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* TAB 3: 1-ON-1 CLIENT CHATS INBOX (Mobile-Friendly Master/Detail View) */}
+        {/* TAB 4: 1-ON-1 CLIENT CHATS INBOX */}
         {activeTab === 'chats' && (
           <div className="grid md:grid-cols-3 gap-6">
             <div className={`space-y-3 ${selectedChat ? 'hidden md:block' : 'block'}`}>
@@ -983,8 +1367,7 @@ export default function AdminDashboard() {
               </h2>
               {chats.length === 0 ? (
                 <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/10 text-xs text-slate-400">
-                  No 1-on-1 visitor chats yet. When someone messages from the website
-                  chat widget, it appears here live.
+                  No 1-on-1 visitor chats yet.
                 </div>
               ) : (
                 chats.map((chat) => {
@@ -1039,8 +1422,8 @@ export default function AdminDashboard() {
             >
               {!selectedChat ? (
                 <div className="flex-1 flex items-center justify-center text-sm text-slate-400 p-6 text-center">
-                  Select a visitor on the left to read their AI & private messages, reply
-                  personally, or delete the chat.
+                  Select a visitor on the left to read messages, reply personally, or
+                  delete the chat.
                 </div>
               ) : (
                 <>
@@ -1111,7 +1494,7 @@ export default function AdminDashboard() {
                               {isVisitor
                                 ? selectedChat.visitorName
                                 : isAI
-                                ? 'Mindcraft AI Auto-Reply'
+                                ? 'The Mindcraft AI Auto-Reply'
                                 : 'Therapist (You)'}
                             </span>
                             {msg.text}
@@ -1145,7 +1528,7 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* TAB 4: RATINGS & REVIEWS ANALYTICS */}
+        {/* TAB 5: SESSION RATINGS ANALYTICS */}
         {activeTab === 'reviews' && (
           <div className="space-y-8">
             <div className="grid sm:grid-cols-3 gap-4">
@@ -1157,7 +1540,7 @@ export default function AdminDashboard() {
                   {avgRating} / 5.0 ★
                 </div>
                 <span className="text-xs text-slate-400">
-                  Across {reviews.length} client review(s)
+                  Across {allCombinedReviews.length} total review(s)
                 </span>
               </div>
 
@@ -1175,13 +1558,13 @@ export default function AdminDashboard() {
 
               <div className="p-5 sm:p-6 rounded-2xl bg-[#0b1024] border border-white/10">
                 <span className="text-xs text-cyan-300 font-bold uppercase">
-                  Homepage Promotion
+                  Google Maps + Website
                 </span>
                 <div className="text-base font-bold text-white mt-1.5">
-                  Auto-Published Live
+                  {googleReviews.length} Google • {reviews.length} Session
                 </div>
                 <span className="text-xs text-slate-400">
-                  Client ratings display on batch cards & reviews section
+                  Auto-promoted on homepage
                 </span>
               </div>
             </div>
@@ -1229,12 +1612,11 @@ export default function AdminDashboard() {
 
             <div>
               <h3 className="text-base font-extrabold text-white mb-3">
-                All Submitted Client Reviews
+                Session Participant Reviews
               </h3>
               {reviews.length === 0 ? (
                 <div className="p-8 rounded-2xl bg-white/[0.02] border border-white/10 text-center text-sm text-slate-400">
-                  No ratings submitted yet. Enrolled clients can rate their session inside
-                  &ldquo;My Sessions&rdquo; on the main website.
+                  No session ratings submitted yet.
                 </div>
               ) : (
                 <div className="grid md:grid-cols-2 gap-4">
