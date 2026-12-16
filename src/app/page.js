@@ -296,7 +296,7 @@ export default function HomePage() {
         setEnrolledList([]);
       }
     }
-    const savedRated = localStorage.getItem('THE THE MINDCRAFT_rated_ids');
+    const savedRated = localStorage.getItem('THE MINDCRAFT_rated_ids');
     if (savedRated) {
       try {
         setRatedIds(JSON.parse(savedRated));
@@ -373,7 +373,7 @@ export default function HomePage() {
       const savedItem = { id: docRef.id, ...enrollmentPayload };
       const updated = [savedItem, ...enrolledList];
       setEnrolledList(updated);
-      localStorage.setItem('THE THE MINDCRAFT_enrollments', JSON.stringify(updated));
+      localStorage.setItem('THE MINDCRAFT_enrollments', JSON.stringify(updated));
       setBookedRecord(savedItem);
     } catch (err) {
       alert('Could not complete enrollment: ' + err.message);
@@ -393,7 +393,7 @@ export default function HomePage() {
       const snap = await getDocs(q);
       const found = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       setEnrolledList(found);
-      localStorage.setItem('THE THE MINDCRAFT_enrollments', JSON.stringify(found));
+      localStorage.setItem('THE MINDCRAFT_enrollments', JSON.stringify(found));
     } catch (err) {
       alert('Lookup failed: ' + err.message);
     }
@@ -416,7 +416,7 @@ export default function HomePage() {
 
       const updatedRated = [...ratedIds, enrollment.id];
       setRatedIds(updatedRated);
-      localStorage.setItem('THE THE MINDCRAFT_rated_ids', JSON.stringify(updatedRated));
+      localStorage.setItem('THE MINDCRAFT_rated_ids', JSON.stringify(updatedRated));
       setRatingTargetId(null);
       setRatingComment('');
       setRatingStars(5);
@@ -632,7 +632,7 @@ export default function HomePage() {
               alt="THE MINDCRAFT"
               className="w-4 h-4 rounded-full object-cover shrink-0"
             />
-            <span>THE THE MINDCRAFT •Subconscious Coaching</span>
+            <span>Hypnosis,NLP, Counselling, Meditation, Holistic Wellness,Energy Healing , Lifestyle coaching</span>
             {headlineRating && (
               <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 font-bold">
                 {headlineRating} ★ ({headlinePct}% Satisfaction)
