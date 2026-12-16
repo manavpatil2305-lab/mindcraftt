@@ -288,7 +288,7 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    const saved = localStorage.getItem('THE THE MINDCRAFT_enrollments');
+    const saved = localStorage.getItem('THE MINDCRAFT_enrollments');
     if (saved) {
       try {
         setEnrolledList(JSON.parse(saved));
@@ -486,13 +486,13 @@ export default function HomePage() {
             <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden border border-cyan-400/40 bg-[#0c1226] shadow-md shadow-purple-500/20 group-hover:scale-105 transition">
               <img
                 src="/logo.png"
-                alt="The THE THE MINDCRAFT Logo"
+                alt="THE MINDCRAFT Logo"
                 className="w-full h-full object-cover"
               />
             </div>
             <div>
               <span className="text-base sm:text-xl font-extrabold tracking-wide bg-gradient-to-r from-cyan-300 via-purple-300 to-amber-300 bg-clip-text text-transparent block leading-none">
-                The THE THE MINDCRAFT
+                THE MINDCRAFT
               </span>
               <span className="text-[9px] sm:text-[10px] tracking-widest uppercase text-slate-400 block mt-0.5">
                 hypnosis
@@ -629,10 +629,10 @@ export default function HomePage() {
           <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.06] border border-purple-400/35 text-cyan-200 text-[11px] sm:text-xs font-medium mb-5 backdrop-blur-md">
             <img
               src="/logo.png"
-              alt="The THE THE MINDCRAFT"
+              alt="THE MINDCRAFT"
               className="w-4 h-4 rounded-full object-cover shrink-0"
             />
-            <span>The THE THE THE MINDCRAFT •Subconscious Coaching</span>
+            <span>THE THE MINDCRAFT •Subconscious Coaching</span>
             {headlineRating && (
               <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 font-bold">
                 {headlineRating} ★ ({headlinePct}% Satisfaction)
@@ -651,7 +651,7 @@ export default function HomePage() {
 
           <p className="mt-4 sm:mt-5 text-sm sm:text-base md:text-lg text-slate-200/90 max-w-2xl mx-auto leading-relaxed">
             Join live guided hypnosis batches or book confidential 1-on-1 sessions
-            at The THE THE MINDCRAFT to quiet overthinking, restore deep sleep, and unlock calm
+            at THE MINDCRAFT to quiet overthinking, restore deep sleep, and unlock calm
             mental clarity.
           </p>
 
@@ -922,7 +922,7 @@ export default function HomePage() {
                   <img
                     src={uncleImgSrc}
                     onError={() => setUncleImgSrc('/logo.png')}
-                    alt="Founder & Clinical Hypnotherapist at The THE THE MINDCRAFT"
+                    alt="Founder & Clinical Hypnotherapist at THE MINDCRAFT"
                     className="w-full h-full object-cover"
                   />
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#060814] via-[#060814]/85 to-transparent p-4 text-left">
@@ -930,7 +930,7 @@ export default function HomePage() {
                       Founder & Lead Practitioner
                     </span>
                     <h3 className="text-base sm:text-lg font-extrabold text-white">
-                      The THE THE MINDCRAFT Clinical hypnosis
+                      THE MINDCRAFT Clinical hypnosis
                     </h3>
                   </div>
                 </div>
@@ -943,7 +943,7 @@ export default function HomePage() {
               </div>
 
               <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white leading-tight">
-                Why The THE THE MINDCRAFT Was Created:{' '}
+                Why THE MINDCRAFT Was Created:{' '}
                 <span className="bg-gradient-to-r from-cyan-300 to-amber-300 bg-clip-text text-transparent">
                   Bringing Clarity to the Subconscious Mind
                 </span>
@@ -960,7 +960,7 @@ export default function HomePage() {
               </blockquote>
 
               <p className="text-xs sm:text-sm md:text-base text-slate-300 leading-relaxed">
-                The THE THE MINDCRAFT began with a simple observation: countless people carry
+                THE MINDCRAFT began with a simple observation: countless people carry
                 daily stress, sleepless nights, self-doubt, and emotional fatigue simply
                 because no one ever taught them how to guide their own subconscious
                 patterns.
@@ -996,7 +996,7 @@ export default function HomePage() {
               <PlayCircle className="w-4 h-4" /> Insights, Posters & Session Previews
             </span>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
-              Explore The THE THE MINDCRAFT
+              Explore THE MINDCRAFT
             </h2>
           </div>
 
@@ -1221,12 +1221,12 @@ export default function HomePage() {
             <div className="flex items-center gap-3">
               <img
                 src="/logo.png"
-                alt="The THE THE MINDCRAFT Logo"
+                alt="THE MINDCRAFT Logo"
                 className="w-9 h-9 rounded-lg object-cover border border-white/15"
               />
               <div>
                 <span className="font-bold text-sm bg-gradient-to-r from-cyan-300 to-amber-300 bg-clip-text text-transparent block">
-                  The THE THE MINDCRAFT hypnosis
+                  THE MINDCRAFT hypnosis
                 </span>
                 <span className="text-[11px] text-slate-400">
                   Guided Subconscious Coaching & Clinical hypnosis
@@ -1258,7 +1258,7 @@ export default function HomePage() {
           </div>
 
           <div className="border-t border-white/5 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-500">
-            <p>© 2026 The THE THE MINDCRAFT hypnosis & Wellness. All rights reserved.</p>
+            <p>© 2026 THE MINDCRAFT hypnosis & Wellness. All rights reserved.</p>
             <p className="text-center sm:text-right max-w-md">
               Wellness Notice: hypnosis sessions are educational and complementary
               mind-wellness practices and do not replace medical or psychiatric treatment.
@@ -1283,14 +1283,14 @@ export default function HomePage() {
                 <div className="flex items-center gap-3 mb-3 pr-6">
                   <img
                     src="/logo.png"
-                    alt="The THE THE MINDCRAFT"
+                    alt="THE MINDCRAFT"
                     className="w-10 h-10 rounded-xl object-cover border border-cyan-400/30 shrink-0"
                   />
                   <div>
                     <span className="text-[11px] text-amber-300 font-bold uppercase tracking-wider block">
                       {selectedSession.sessionType === 'one-on-one'
-                        ? 'The THE THE MINDCRAFT • 1-on-1 Booking'
-                        : 'The THE THE MINDCRAFT • Batch Enrollment'}
+                        ? 'THE MINDCRAFT • 1-on-1 Booking'
+                        : 'THE MINDCRAFT • Batch Enrollment'}
                     </span>
                     <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
                       {selectedSession.title}
@@ -1347,7 +1347,7 @@ export default function HomePage() {
                   </div>
 
                   <p className="text-[11px] text-slate-400 leading-relaxed">
-                    By confirming, you agree to The THE THE MINDCRAFT{' '}
+                    By confirming, you agree to THE MINDCRAFT{' '}
                     <Link href="/terms" target="_blank" className="text-cyan-300 underline">
                       Terms & Wellness Disclaimer
                     </Link>
@@ -1386,7 +1386,7 @@ export default function HomePage() {
                 <div className="relative w-16 h-16 mx-auto mb-3">
                   <img
                     src="/logo.png"
-                    alt="The THE THE MINDCRAFT"
+                    alt="THE MINDCRAFT"
                     className="w-16 h-16 rounded-2xl object-cover border border-emerald-400/50"
                   />
                   <CheckCircle2 className="w-6 h-6 text-emerald-400 bg-[#0b1024] rounded-full absolute -bottom-1 -right-1" />
@@ -1443,12 +1443,12 @@ export default function HomePage() {
             <div className="flex items-center gap-3 pr-6">
               <img
                 src="/logo.png"
-                alt="The THE THE MINDCRAFT"
+                alt="THE MINDCRAFT"
                 className="w-9 h-9 rounded-xl object-cover border border-cyan-400/30 shrink-0"
               />
               <div>
                 <span className="text-[11px] text-cyan-300 font-bold uppercase tracking-wider block">
-                  The THE THE MINDCRAFT Portal
+                  THE MINDCRAFT Portal
                 </span>
                 <h3 className="text-lg sm:text-xl font-bold text-white">
                   My Enrolled Sessions
