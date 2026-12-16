@@ -120,14 +120,14 @@ const FALLBACK_PRIVATE_TOPICS = [
 
 const FAQS = [
   {
-    question: 'Will I lose control or be unconscious during hypnotherapy?',
+    question: 'Will I lose control or be unconscious during hypnosis?',
     answer:
-      'No. Clinical hypnotherapy is a state of deeply focused relaxation—similar to being absorbed in a calm piece of music. You remain fully aware, hear every word, and can open your eyes or stop at any moment.',
+      'No. Clinical hypnosis is a state of deeply focused relaxation—similar to being absorbed in a calm piece of music. You remain fully aware, hear every word, and can open your eyes or stop at any moment.',
   },
   {
     question: 'Do online live batches work as effectively as in-person sessions?',
     answer:
-      'Yes. Because hypnotherapy works through voice guidance and mental focus, experiencing a session from the comfort and safety of your own home often allows deeper relaxation than a clinic room.',
+      'Yes. Because hypnosis works through voice guidance and mental focus, experiencing a session from the comfort and safety of your own home often allows deeper relaxation than a clinic room.',
   },
   {
     question: 'How do I join the batch or 1-on-1 session after enrolling?',
@@ -495,7 +495,7 @@ export default function HomePage() {
                 The Mindcraft
               </span>
               <span className="text-[9px] sm:text-[10px] tracking-widest uppercase text-slate-400 block mt-0.5">
-                Hypnotherapy
+                hypnosis
               </span>
             </div>
           </a>
@@ -632,7 +632,7 @@ export default function HomePage() {
               alt="The Mindcraft"
               className="w-4 h-4 rounded-full object-cover shrink-0"
             />
-            <span>The Mindcraft • Clinical Hypnotherapy & Subconscious Coaching</span>
+            <span>The Mindcraft • Clinical hypnosis & Subconscious Coaching</span>
             {headlineRating && (
               <span className="px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 font-bold">
                 {headlineRating} ★ ({headlinePct}% Satisfaction)
@@ -650,7 +650,7 @@ export default function HomePage() {
           </h1>
 
           <p className="mt-4 sm:mt-5 text-sm sm:text-base md:text-lg text-slate-200/90 max-w-2xl mx-auto leading-relaxed">
-            Join live guided hypnotherapy batches or book confidential 1-on-1 sessions
+            Join live guided hypnosis batches or book confidential 1-on-1 sessions
             at The Mindcraft to quiet overthinking, restore deep sleep, and unlock calm
             mental clarity.
           </p>
@@ -820,7 +820,7 @@ export default function HomePage() {
                 <UserCheck className="w-4 h-4" /> Personalized & Confidential
               </div>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
-                Private 1-on-1 Hypnotherapy Sessions
+                Private 1-on-1 hypnosis Sessions
               </h2>
             </div>
             <div className="flex flex-wrap gap-3 sm:gap-4 text-xs text-slate-200">
@@ -930,7 +930,7 @@ export default function HomePage() {
                       Founder & Lead Practitioner
                     </span>
                     <h3 className="text-base sm:text-lg font-extrabold text-white">
-                      The Mindcraft Clinical Hypnotherapy
+                      The Mindcraft Clinical hypnosis
                     </h3>
                   </div>
                 </div>
@@ -968,7 +968,7 @@ export default function HomePage() {
 
               <p className="text-xs sm:text-sm md:text-base text-slate-300 leading-relaxed">
                 Through structured live group batches and confidential 1-on-1 clinical
-                hypnotherapy sessions, every participant is first walked through the clear
+                hypnosis sessions, every participant is first walked through the clear
                 science of how the conscious and subconscious mind cooperate—followed by
                 guided, practical sessions designed for real-world calm and focus.
               </p>
@@ -1180,7 +1180,7 @@ export default function HomePage() {
             Common Questions
           </span>
           <h2 className="text-2xl sm:text-3xl font-extrabold mt-1">
-            Understanding Hypnotherapy
+            Understanding hypnosis
           </h2>
         </div>
 
@@ -1226,10 +1226,10 @@ export default function HomePage() {
               />
               <div>
                 <span className="font-bold text-sm bg-gradient-to-r from-cyan-300 to-amber-300 bg-clip-text text-transparent block">
-                  The Mindcraft Hypnotherapy
+                  The Mindcraft hypnosis
                 </span>
                 <span className="text-[11px] text-slate-400">
-                  Guided Subconscious Coaching & Clinical Hypnotherapy
+                  Guided Subconscious Coaching & Clinical hypnosis
                 </span>
               </div>
             </div>
@@ -1258,9 +1258,9 @@ export default function HomePage() {
           </div>
 
           <div className="border-t border-white/5 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-500">
-            <p>© 2026 The Mindcraft Hypnotherapy & Wellness. All rights reserved.</p>
+            <p>© 2026 The Mindcraft hypnosis & Wellness. All rights reserved.</p>
             <p className="text-center sm:text-right max-w-md">
-              Wellness Notice: Hypnotherapy sessions are educational and complementary
+              Wellness Notice: hypnosis sessions are educational and complementary
               mind-wellness practices and do not replace medical or psychiatric treatment.
             </p>
           </div>
